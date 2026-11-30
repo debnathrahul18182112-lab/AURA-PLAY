@@ -23,8 +23,14 @@
     <string name="settings_clear_history_desc">Reset saved playback progress for all videos</string>
     <string name="settings_updates_section">App Updates</string>
     <string name="settings_check_updates">Check for Updates</string>
-    <string name="settings_download_apk">Download Latest APK</string>
+    <string name="settings_download_apk">Download &amp; Install</string>
+    <string name="settings_install_apk">Install Downloaded APK</string>
     <string name="settings_update_repo_hint">GitHub repo (owner/repo)</string>
+    <string name="settings_backdrop_section">Custom Gallery Backdrop</string>
+    <string name="settings_pick_backdrop">Choose Photo</string>
+    <string name="settings_clear_backdrop">Remove</string>
+    <string name="settings_adapt_glow">Auto-adapt glow theme to photo</string>
+    <string name="settings_adapt_glow_desc">Extract dominant accent glow colors from your chosen backdrop</string>
     <string name="cd_back">Navigate back</string>
     <string name="cd_search">Search library</string>
     <string name="cd_sort">Sort videos</string>
@@ -35,6 +41,7 @@
     <string name="cd_lock_screen">Lock or unlock controls</string>
     <string name="cd_aspect_ratio">Cycle aspect ratio</string>
     <string name="cd_pip">Enter Picture-in-Picture</string>
+    <string name="cd_popup">Open floating popup view</string>
     <string name="cd_enhance">Video enhancement controls</string>
     <string name="cd_audio_track">Select audio track</string>
     <string name="cd_subtitles">Select subtitles</string>

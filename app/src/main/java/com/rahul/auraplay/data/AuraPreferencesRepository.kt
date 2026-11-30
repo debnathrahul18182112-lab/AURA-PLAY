@@ -21,11 +21,15 @@ import java.security.MessageDigest
 private val Context.auraDataStore: DataStore<Preferences> by preferencesDataStore(name = "auraplay_prefs")
 
 data class AuraUserPreferences(
-    val themeMode: AuraThemeMode = AuraThemeMode.GLASSMORPHISM,
+    val themeMode: AuraThemeMode = AuraThemeMode.LIQUID_GLASS,
     val defaultDecoder: DecoderMode = DecoderMode.HW_PLUS,
     val seekStepSeconds: Int = 10,
     val backgroundPlayDefault: Boolean = false,
-    val updateRepo: String = BuildConfig.GITHUB_REPO
+    val updateRepo: String = BuildConfig.GITHUB_REPO,
+    val customBackdropPath: String = "",
+    val adaptGlowToPhoto: Boolean = true,
+    val adaptedGlowPrimaryArgb: Int = 0,
+    val adaptedGlowSecondaryArgb: Int = 0
 )
 
 class AuraPreferencesRepository(private val context: Context) {
@@ -36,6 +40,10 @@ class AuraPreferencesRepository(private val context: Context) {
         val SEEK_STEP_SECONDS = intPreferencesKey("seek_step_seconds")
         val BACKGROUND_PLAY_DEFAULT = booleanPreferencesKey("background_play_default")
         val UPDATE_REPO = stringPreferencesKey("update_repo")
+        val CUSTOM_BACKDROP_PATH = stringPreferencesKey("custom_backdrop_path")
+        val ADAPT_GLOW_TO_PHOTO = booleanPreferencesKey("adapt_glow_to_photo")
+        val ADAPTED_GLOW_PRIMARY = intPreferencesKey("adapted_glow_primary")
+        val ADAPTED_GLOW_SECONDARY = intPreferencesKey("adapted_glow_secondary")
         const val RESUME_PREFIX = "resume_pos_"
     }
 
@@ -55,7 +63,11 @@ class AuraPreferencesRepository(private val context: Context) {
             defaultDecoder = DecoderMode.fromId(prefs[Keys.DEFAULT_DECODER]),
             seekStepSeconds = (prefs[Keys.SEEK_STEP_SECONDS] ?: 10).coerceIn(5, 30),
             backgroundPlayDefault = prefs[Keys.BACKGROUND_PLAY_DEFAULT] ?: false,
-            updateRepo = savedRepo.ifBlank { BuildConfig.GITHUB_REPO }
+            updateRepo = savedRepo.ifBlank { BuildConfig.GITHUB_REPO },
+            customBackdropPath = prefs[Keys.CUSTOM_BACKDROP_PATH].orEmpty(),
+            adaptGlowToPhoto = prefs[Keys.ADAPT_GLOW_TO_PHOTO] ?: true,
+            adaptedGlowPrimaryArgb = prefs[Keys.ADAPTED_GLOW_PRIMARY] ?: 0,
+            adaptedGlowSecondaryArgb = prefs[Keys.ADAPTED_GLOW_SECONDARY] ?: 0
         )
     }
 
@@ -98,6 +110,32 @@ class AuraPreferencesRepository(private val context: Context) {
     suspend fun setUpdateRepo(repo: String) {
         context.auraDataStore.edit { prefs ->
             prefs[Keys.UPDATE_REPO] = repo.trim()
+        }
+    }
+
+    suspend fun setCustomBackdrop(
+        filePath: String,
+        primaryGlowArgb: Int,
+        secondaryGlowArgb: Int
+    ) {
+        context.auraDataStore.edit { prefs ->
+            prefs[Keys.CUSTOM_BACKDROP_PATH] = filePath
+            prefs[Keys.ADAPTED_GLOW_PRIMARY] = primaryGlowArgb
+            prefs[Keys.ADAPTED_GLOW_SECONDARY] = secondaryGlowArgb
+        }
+    }
+
+    suspend fun clearCustomBackdrop() {
+        context.auraDataStore.edit { prefs ->
+            prefs.remove(Keys.CUSTOM_BACKDROP_PATH)
+            prefs.remove(Keys.ADAPTED_GLOW_PRIMARY)
+            prefs.remove(Keys.ADAPTED_GLOW_SECONDARY)
+        }
+    }
+
+    suspend fun setAdaptGlowToPhoto(enabled: Boolean) {
+        context.auraDataStore.edit { prefs ->
+            prefs[Keys.ADAPT_GLOW_TO_PHOTO] = enabled
         }
     }
 

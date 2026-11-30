@@ -57,7 +57,9 @@ data class PlayerUiState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val playlistPositionLabel: String = "",
-    val themeMode: AuraThemeMode = AuraThemeMode.GLASSMORPHISM,
+    val themeMode: AuraThemeMode = AuraThemeMode.LIQUID_GLASS,
+    val adaptedGlowPrimaryArgb: Int = 0,
+    val adaptedGlowSecondaryArgb: Int = 0,
     val decoderMode: DecoderMode = DecoderMode.HW_PLUS,
     val seekStepSeconds: Int = 10,
     val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
@@ -187,9 +189,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             prefsRepo.userPreferences.collect { prefs ->
+                val primaryGlow = if (prefs.adaptGlowToPhoto) prefs.adaptedGlowPrimaryArgb else 0
+                val secondaryGlow = if (prefs.adaptGlowToPhoto) prefs.adaptedGlowSecondaryArgb else 0
                 _uiState.update {
                     it.copy(
                         themeMode = prefs.themeMode,
+                        adaptedGlowPrimaryArgb = primaryGlow,
+                        adaptedGlowSecondaryArgb = secondaryGlow,
                         seekStepSeconds = prefs.seekStepSeconds
                     )
                 }
@@ -256,6 +262,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 isPlaying = player.isPlaying,
                 currentPositionMs = player.currentPosition.coerceAtLeast(0L),
                 durationMs = player.duration.coerceAtLeast(0L),
+                playbackSpeed = player.playbackParameters.speed,
                 decoderMode = AuraPlayerEngine.getCurrentDecoderMode(),
                 isBackgroundPlayEnabled = AuraPlayerEngine.isBackgroundPlayActive(),
                 hasNext = player.hasNextMediaItem(),
@@ -427,12 +434,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleMirrorHorizontal() {
         val next = !_uiState.value.isMirrorHorizontal
         _uiState.update { it.copy(isMirrorHorizontal = next) }
+        AuraPlayerEngine.setMirrorFlip(next, _uiState.value.isFlipVertical)
         showStatusBanner(if (next) "Mirror Mode On" else "Mirror Mode Off")
     }
 
     fun toggleFlipVertical() {
         val next = !_uiState.value.isFlipVertical
         _uiState.update { it.copy(isFlipVertical = next) }
+        AuraPlayerEngine.setMirrorFlip(_uiState.value.isMirrorHorizontal, next)
         showStatusBanner(if (next) "Vertical Flip On" else "Vertical Flip Off")
     }
 
@@ -523,18 +532,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             preset = preset,
             brightness = preset.brightness,
             contrast = preset.contrast,
-            saturation = preset.saturation
+            saturation = preset.saturation,
+            sharpness = preset.sharpness
         )
         AuraPlayerEngine.applyVideoEnhance(config)
         _uiState.update { it.copy(videoEnhance = config) }
     }
 
-    fun updateVideoEnhanceSliders(brightness: Float, contrast: Float, saturation: Float) {
+    fun updateVideoEnhanceSliders(
+        brightness: Float,
+        contrast: Float,
+        saturation: Float,
+        sharpness: Float
+    ) {
         val config = _uiState.value.videoEnhance.copy(
             preset = VideoEnhancePreset.OFF,
-            brightness = brightness.coerceIn(-50f, 50f),
-            contrast = contrast.coerceIn(-0.5f, 0.5f),
-            saturation = saturation.coerceIn(-60f, 60f)
+            brightness = brightness.coerceIn(-0.35f, 0.35f),
+            contrast = contrast.coerceIn(-0.45f, 0.45f),
+            saturation = saturation.coerceIn(-0.60f, 0.60f),
+            sharpness = sharpness.coerceIn(0f, 1.0f)
         )
         AuraPlayerEngine.applyVideoEnhance(config)
         _uiState.update { it.copy(videoEnhance = config) }
@@ -595,9 +611,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun pauseIfBackgroundDisabled() {
+    fun pauseIfBackgroundDisabled(isSwitchingToPopup: Boolean = false) {
         saveCurrentResumePosition()
-        if (!_uiState.value.isBackgroundPlayEnabled && !_uiState.value.isInPipMode) {
+        if (!_uiState.value.isBackgroundPlayEnabled && !_uiState.value.isInPipMode && !isSwitchingToPopup) {
             attachedPlayer?.pause()
         }
     }

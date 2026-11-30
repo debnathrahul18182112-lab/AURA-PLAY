@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Rational
 import android.view.PixelCopy
 import android.view.SurfaceView
@@ -36,6 +37,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.rahul.auraplay.data.UriMetadataHelper
 import com.rahul.auraplay.service.AuraPlaybackService
+import com.rahul.auraplay.service.PopupPlayerService
 import com.rahul.auraplay.ui.theme.AuraPlayTheme
 import java.io.File
 import java.io.FileOutputStream
@@ -49,6 +51,7 @@ class PlayerActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
     private var currentPlayerView: PlayerView? = null
     private lateinit var audioManager: AudioManager
+    private var isSwitchingToPopup: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +59,11 @@ class PlayerActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         configureSystemBars(hide = true)
+
+        // Close any active floating popup cleanly when returning to full PlayerActivity
+        if (PopupPlayerService.isRunning) {
+            stopService(Intent(this, PopupPlayerService::class.java))
+        }
 
         handleLaunchIntent(intent)
 
@@ -73,7 +81,11 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
 
-            AuraPlayTheme(themeMode = uiState.themeMode) {
+            AuraPlayTheme(
+                themeMode = uiState.themeMode,
+                adaptedGlowPrimaryArgb = uiState.adaptedGlowPrimaryArgb,
+                adaptedGlowSecondaryArgb = uiState.adaptedGlowSecondaryArgb
+            ) {
                 PlayerScreen(
                     uiState = uiState,
                     player = player,
@@ -102,6 +114,7 @@ class PlayerActivity : ComponentActivity() {
                     },
                     onToggleRotation = ::toggleScreenOrientation,
                     onEnterPip = ::enterPipSafely,
+                    onOpenPopup = ::openFloatingPopupView,
                     onCaptureScreenshot = ::captureVideoScreenshot,
                     onOpenSheet = viewModel::setActiveSheet,
                     onSelectEnhancePreset = viewModel::selectVideoEnhancePreset,
@@ -131,11 +144,15 @@ class PlayerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (PopupPlayerService.isRunning) {
+            stopService(Intent(this, PopupPlayerService::class.java))
+        }
         handleLaunchIntent(intent)
     }
 
     override fun onStart() {
         super.onStart()
+        isSwitchingToPopup = false
         viewModel.reattachExistingPlayerIfAny()
     }
 
@@ -146,8 +163,19 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        viewModel.pauseIfBackgroundDisabled()
+        viewModel.pauseIfBackgroundDisabled(isSwitchingToPopup = isSwitchingToPopup)
         syncBackgroundService()
+    }
+
+    override fun onDestroy() {
+        val state = viewModel.uiState.value
+        if (!state.isBackgroundPlayEnabled && !isInPictureInPictureMode && !isSwitchingToPopup) {
+            viewModel.pauseIfBackgroundDisabled(isSwitchingToPopup = false)
+            if (isFinishing) {
+                stopService(Intent(this, AuraPlaybackService::class.java))
+            }
+        }
+        super.onDestroy()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -164,8 +192,30 @@ class PlayerActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val state = viewModel.uiState.value
-        if (state.isPlaying && !state.isBackgroundPlayEnabled && !isInPictureInPictureMode) {
+        if (state.isPlaying && !state.isBackgroundPlayEnabled && !isInPictureInPictureMode && !isSwitchingToPopup) {
             enterPipSafely()
+        }
+    }
+
+    private fun openFloatingPopupView() {
+        if (!Settings.canDrawOverlays(this)) {
+            viewModel.showStatusBanner("Grant 'Display over other apps' permission for Popup View")
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            runCatching { startActivity(permIntent) }
+            return
+        }
+
+        isSwitchingToPopup = true
+        val popupIntent = Intent(this, PopupPlayerService::class.java)
+        runCatching {
+            startForegroundService(popupIntent)
+            finish()
+        }.onFailure {
+            isSwitchingToPopup = false
+            viewModel.showStatusBanner("Could not start Popup View")
         }
     }
 
@@ -286,14 +336,6 @@ class PlayerActivity : ComponentActivity() {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
 
         when (videoSurface) {
-            is TextureView -> {
-                val frame = videoSurface.bitmap
-                if (frame != null) {
-                    saveBitmapToPictures(frame)
-                } else {
-                    copyFromWindow(bitmap)
-                }
-            }
             is SurfaceView -> {
                 runCatching {
                     PixelCopy.request(
@@ -309,6 +351,14 @@ class PlayerActivity : ComponentActivity() {
                         Handler(Looper.getMainLooper())
                     )
                 }.onFailure { copyFromWindow(bitmap) }
+            }
+            is TextureView -> {
+                val frame = videoSurface.bitmap
+                if (frame != null) {
+                    saveBitmapToPictures(frame)
+                } else {
+                    copyFromWindow(bitmap)
+                }
             }
             else -> copyFromWindow(bitmap)
         }

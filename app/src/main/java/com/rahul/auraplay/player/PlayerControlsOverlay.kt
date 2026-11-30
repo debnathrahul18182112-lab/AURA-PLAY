@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +40,7 @@ import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -83,10 +82,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.rahul.auraplay.data.AuraThemeMode
 import com.rahul.auraplay.data.LoopMode
 import com.rahul.auraplay.data.formatDuration
 import com.rahul.auraplay.ui.theme.LocalAuraTheme
+import com.rahul.auraplay.ui.theme.akariGlassCapsule
 import kotlin.math.roundToInt
 
 @Composable
@@ -109,6 +108,7 @@ fun PlayerControlsOverlay(
     onToggleBackgroundPlay: () -> Unit,
     onToggleRotation: () -> Unit,
     onEnterPip: () -> Unit,
+    onOpenPopup: () -> Unit,
     onCaptureScreenshot: () -> Unit,
     onOpenSheet: (PlayerSheetType) -> Unit
 ) {
@@ -121,22 +121,20 @@ fun PlayerControlsOverlay(
             .windowInsetsPadding(WindowInsets.safeDrawing),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Top Header + MX-Style Horizontally Scrollable Circular Quick-Action Bar
+        // AKARI Translucent Glass Top Capsule + Quick-Action Capsules
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xD9000000), Color(0x66000000), Color.Transparent)
-                    )
-                )
+                .padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Top Bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp)
+                    .akariGlassCapsule(shape = RoundedCornerShape(50), fillColor = tokens.panelBackground)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
                 IconButton(
                     onClick = onBack,
@@ -152,7 +150,7 @@ fun PlayerControlsOverlay(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = uiState.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = tokens.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -170,14 +168,13 @@ fun PlayerControlsOverlay(
                                 Text(
                                     text = "Sleep ${formatDuration(uiState.sleepTimerRemainingSec * 1000L)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = tokens.accentPrimary
+                                    color = tokens.glowColor
                                 )
                             }
                         }
                     }
                 }
 
-                // Video Enhance
                 IconButton(
                     onClick = { onOpenSheet(PlayerSheetType.VIDEO_ENHANCE) },
                     modifier = Modifier.testTag("player_enhance_button")
@@ -185,11 +182,10 @@ fun PlayerControlsOverlay(
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
                         contentDescription = stringResource(R.string.cd_enhance),
-                        tint = if (uiState.videoEnhance.isActive) tokens.accentPrimary else tokens.iconPrimary
+                        tint = if (uiState.videoEnhance.isActive) tokens.glowColor else tokens.iconPrimary
                     )
                 }
 
-                // Audio Tracks
                 IconButton(
                     onClick = { onOpenSheet(PlayerSheetType.AUDIO_TRACKS) },
                     modifier = Modifier.testTag("player_audio_tracks_button")
@@ -201,7 +197,6 @@ fun PlayerControlsOverlay(
                     )
                 }
 
-                // Subtitles
                 IconButton(
                     onClick = { onOpenSheet(PlayerSheetType.SUBTITLES) },
                     modifier = Modifier.testTag("player_subtitles_button")
@@ -213,26 +208,25 @@ fun PlayerControlsOverlay(
                     )
                 }
 
-                // Decoder Badge (HW / HW+ / SW)
+                // Capsule Decoder Pill (HW / HW+ / SW)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(tokens.accentPrimary.copy(alpha = 0.18f))
-                        .border(1.dp, tokens.accentPrimary, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(tokens.glowColor.copy(alpha = 0.20f))
+                        .border(1.dp, tokens.glowColor, RoundedCornerShape(50))
                         .clickable { onOpenSheet(PlayerSheetType.DECODER) }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                         .testTag("player_decoder_badge")
                 ) {
                     Text(
                         text = uiState.decoderMode.badge,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = tokens.accentPrimary
+                        color = tokens.glowColor
                     )
                 }
 
-                // Theme Quick Switch
                 IconButton(
                     onClick = { onOpenSheet(PlayerSheetType.THEME) },
                     modifier = Modifier.testTag("player_theme_button")
@@ -240,20 +234,27 @@ fun PlayerControlsOverlay(
                     Icon(
                         imageVector = Icons.Filled.Palette,
                         contentDescription = stringResource(R.string.cd_theme_switch),
-                        tint = tokens.accentPrimary
+                        tint = tokens.glowColor
                     )
                 }
             }
 
-            // MX-Style Horizontally Scrollable Circular Quick-Action Bar
+            // MX-Style AKARI Translucent Quick-Action Capsules (including Popup View)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 2.dp)
             ) {
-                QuickActionCircle(
+                QuickActionCapsule(
+                    icon = Icons.Filled.OpenInNew,
+                    label = "Popup",
+                    active = false,
+                    tag = "quick_popup",
+                    onClick = onOpenPopup
+                )
+                QuickActionCapsule(
                     icon = if (uiState.loopMode == LoopMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                     label = when (uiState.loopMode) {
                         LoopMode.OFF -> "Loop"
@@ -264,28 +265,28 @@ fun PlayerControlsOverlay(
                     tag = "quick_loop",
                     onClick = onCycleLoop
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Shuffle,
                     label = "Shuffle",
                     active = uiState.isShuffleEnabled,
                     tag = "quick_shuffle",
                     onClick = onToggleShuffle
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = if (uiState.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     label = if (uiState.isMuted) "Muted" else "Mute",
                     active = uiState.isMuted,
                     tag = "quick_mute",
                     onClick = onToggleMute
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Bedtime,
                     label = if (uiState.sleepTimerRemainingSec > 0) "${(uiState.sleepTimerRemainingSec + 59) / 60}m" else "Sleep",
                     active = uiState.sleepTimerRemainingSec > 0,
                     tag = "quick_sleep",
                     onClick = { onOpenSheet(PlayerSheetType.SLEEP_TIMER) }
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Repeat,
                     label = when {
                         uiState.abRepeatAMs != null && uiState.abRepeatBMs != null -> "A↔B"
@@ -296,56 +297,56 @@ fun PlayerControlsOverlay(
                     tag = "quick_ab_repeat",
                     onClick = onCycleABRepeat
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Flip,
                     label = "Mirror",
                     active = uiState.isMirrorHorizontal,
                     tag = "quick_mirror",
                     onClick = onToggleMirror
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.SwapVert,
                     label = "Flip V",
                     active = uiState.isFlipVertical,
                     tag = "quick_flip_v",
                     onClick = onToggleFlip
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.GraphicEq,
                     label = "${uiState.audioBoostPercent}%",
                     active = uiState.audioBoostPercent > 100,
                     tag = "quick_boost",
                     onClick = { onOpenSheet(PlayerSheetType.AUDIO_BOOST_EQ) }
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Equalizer,
                     label = "EQ",
                     active = uiState.equalizerState.isEnabled,
                     tag = "quick_eq",
                     onClick = { onOpenSheet(PlayerSheetType.AUDIO_BOOST_EQ) }
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Speed,
                     label = String.format("%.2gx", uiState.playbackSpeed),
                     active = uiState.playbackSpeed != 1.0f,
                     tag = "quick_speed",
                     onClick = { onOpenSheet(PlayerSheetType.SPEED) }
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.CameraAlt,
                     label = "Snap",
                     active = false,
                     tag = "quick_screenshot",
                     onClick = onCaptureScreenshot
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.Headphones,
                     label = "BG Play",
                     active = uiState.isBackgroundPlayEnabled,
                     tag = "quick_bg_play",
                     onClick = onToggleBackgroundPlay
                 )
-                QuickActionCircle(
+                QuickActionCapsule(
                     icon = Icons.Filled.ScreenRotation,
                     label = "Rotate",
                     active = false,
@@ -355,26 +356,24 @@ fun PlayerControlsOverlay(
             }
         }
 
-        // Bottom Themed Control Panel
+        // Bottom AKARI Floating Translucent Glass Control Capsule
         val panelShape = RoundedCornerShape(tokens.panelCornerRadius)
-        val panelBgModifier = when (tokens.mode) {
-            AuraThemeMode.AMBIENT_CINEMA -> Modifier.background(
-                Brush.verticalGradient(listOf(Color(0x33160A04), Color(0xEB090503))),
-                panelShape
-            )
-            else -> Modifier.background(tokens.panelBackground, panelShape)
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(tokens.panelOuterMargin)
-                .clip(panelShape)
-                .then(panelBgModifier)
-                .border(tokens.panelBorderWidth, tokens.panelBorder, panelShape)
+                .akariGlassCapsule(shape = panelShape, fillColor = tokens.panelBackground, elevation = 16.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            tokens.glowColor.copy(alpha = 0.14f),
+                            tokens.glowSecondary.copy(alpha = 0.06f),
+                            Color.Transparent
+                        )
+                    )
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Scrubbable Glowing Seekbar with Floating Timestamp Preview Pill
             AuraSeekBar(
                 currentPositionMs = uiState.currentPositionMs,
                 bufferedPositionMs = uiState.bufferedPositionMs,
@@ -387,16 +386,15 @@ fun PlayerControlsOverlay(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Timecodes + Transport + Utilities Row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Left: Current / Total Time + Lock
+                // Left: Lock + Timecodes
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
                         onClick = onToggleLock,
@@ -419,7 +417,7 @@ fun PlayerControlsOverlay(
                 // Center: Prev / Play-Pause / Next
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     IconButton(
                         onClick = onPrevious,
@@ -464,7 +462,7 @@ fun PlayerControlsOverlay(
                     }
                 }
 
-                // Right: Aspect Ratio Cycle + PiP
+                // Right: Aspect Ratio Pill + Popup View + PiP
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -473,21 +471,35 @@ fun PlayerControlsOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(50))
+                            .background(tokens.glassTint)
+                            .border(1.dp, tokens.glassSpecularBorder, RoundedCornerShape(50))
                             .clickable(onClick = onCycleAspectRatio)
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                             .testTag("player_aspect_button")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AspectRatio,
                             contentDescription = stringResource(R.string.cd_aspect_ratio),
                             tint = tokens.iconPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = uiState.aspectRatioMode.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = tokens.textPrimary
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onOpenPopup,
+                        modifier = Modifier.testTag("player_popup_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.OpenInNew,
+                            contentDescription = stringResource(R.string.cd_popup),
+                            tint = tokens.glowColor,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -509,7 +521,7 @@ fun PlayerControlsOverlay(
 }
 
 @Composable
-private fun QuickActionCircle(
+private fun QuickActionCapsule(
     icon: ImageVector,
     label: String,
     active: Boolean,
@@ -517,41 +529,37 @@ private fun QuickActionCircle(
     onClick: () -> Unit
 ) {
     val tokens = LocalAuraTheme.current
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (active) tokens.glowColor.copy(alpha = 0.24f)
+                else tokens.panelBackground
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) tokens.glowColor else tokens.glassSpecularBorder,
+                shape = RoundedCornerShape(50)
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(tag)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(
-                    if (active) tokens.accentPrimary.copy(alpha = 0.22f)
-                    else Color(0x4D0A0C14)
-                )
-                .border(
-                    width = 1.dp,
-                    color = if (active) tokens.accentPrimary else tokens.cardBorder,
-                    shape = CircleShape
-                )
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) tokens.accentPrimary else tokens.iconPrimary,
-                modifier = Modifier.size(19.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) tokens.glowColor else tokens.iconPrimary,
+            modifier = Modifier.size(16.dp)
+        )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (active) tokens.accentPrimary else tokens.textSecondary,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (active) tokens.glowColor else tokens.textPrimary,
             maxLines = 1
         )
     }
@@ -587,20 +595,17 @@ private fun AuraSeekBar(
     ) {
         val trackWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
 
-        // Floating Timestamp Preview Pill while scrubbing
         if (isScrubbing) {
             val previewMs = (scrubFraction * safeDuration).toLong()
-            val pillHalfWidthPx = with(density) { 36.dp.toPx() }
+            val pillHalfWidthPx = with(density) { 38.dp.toPx() }
             val clampedX = (scrubFraction * trackWidthPx - pillHalfWidthPx)
                 .coerceIn(0f, (trackWidthPx - pillHalfWidthPx * 2f).coerceAtLeast(0f))
 
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(clampedX.roundToInt(), with(density) { (-34).dp.roundToPx() }) }
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(tokens.hudContainer)
-                    .border(1.dp, tokens.accentPrimary, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .offset { IntOffset(clampedX.roundToInt(), with(density) { (-36).dp.roundToPx() }) }
+                    .akariGlassCapsule(fillColor = tokens.hudContainer)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = formatDuration(previewMs),
@@ -645,7 +650,6 @@ private fun AuraSeekBar(
             val centerY = size.height / 2f
             val corner = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
-            // Base Track
             drawRoundRect(
                 color = Color(0x38FFFFFF),
                 topLeft = Offset(0f, centerY - trackHeight / 2f),
@@ -653,7 +657,6 @@ private fun AuraSeekBar(
                 cornerRadius = corner
             )
 
-            // Buffered Track
             if (bufferedFraction > 0f) {
                 drawRoundRect(
                     color = Color(0x4DFFFFFF),
@@ -663,18 +666,16 @@ private fun AuraSeekBar(
                 )
             }
 
-            // Glow halo under active bar (Glassmorphism / Neon Cyber / Ambient Cinema)
             val activeWidth = size.width * progressFraction
             if (tokens.seekBarGlow != Color.Transparent && activeWidth > 1f) {
                 drawRoundRect(
-                    color = tokens.seekBarGlow.copy(alpha = 0.35f),
-                    topLeft = Offset(0f, centerY - trackHeight * 1.4f),
-                    size = Size(activeWidth, trackHeight * 2.8f),
-                    cornerRadius = CornerRadius(trackHeight * 1.4f, trackHeight * 1.4f)
+                    color = tokens.seekBarGlow.copy(alpha = 0.40f),
+                    topLeft = Offset(0f, centerY - trackHeight * 1.5f),
+                    size = Size(activeWidth, trackHeight * 3.0f),
+                    cornerRadius = CornerRadius(trackHeight * 1.5f, trackHeight * 1.5f)
                 )
             }
 
-            // Active Progress Gradient
             if (activeWidth > 0f) {
                 drawRoundRect(
                     brush = tokens.seekBarBrush,
@@ -684,7 +685,6 @@ private fun AuraSeekBar(
                 )
             }
 
-            // A-B Repeat Markers
             pointAMs?.let { a ->
                 val x = (a.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) * size.width
                 drawCircle(Color(0xFFFFD166), radius = 4.dp.toPx(), center = Offset(x, centerY))
@@ -694,7 +694,6 @@ private fun AuraSeekBar(
                 drawCircle(Color(0xFFFF595E), radius = 4.dp.toPx(), center = Offset(x, centerY))
             }
 
-            // Scrub Handle
             val thumbRadius = if (isScrubbing) 8.dp.toPx() else 5.5.dp.toPx()
             drawCircle(
                 color = Color.White,

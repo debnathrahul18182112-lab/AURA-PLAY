@@ -25,17 +25,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,7 +68,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.testTag
@@ -89,6 +88,7 @@ import com.rahul.auraplay.data.TrackOption
 import com.rahul.auraplay.data.VideoEnhancePreset
 import com.rahul.auraplay.data.formatDuration
 import com.rahul.auraplay.ui.theme.LocalAuraTheme
+import com.rahul.auraplay.ui.theme.akariGlassCapsule
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -126,10 +126,11 @@ fun PlayerScreen(
     onToggleBackgroundPlay: () -> Unit,
     onToggleRotation: () -> Unit,
     onEnterPip: () -> Unit,
+    onOpenPopup: () -> Unit,
     onCaptureScreenshot: () -> Unit,
     onOpenSheet: (PlayerSheetType) -> Unit,
     onSelectEnhancePreset: (VideoEnhancePreset) -> Unit,
-    onUpdateEnhanceSliders: (Float, Float, Float) -> Unit,
+    onUpdateEnhanceSliders: (Float, Float, Float, Float) -> Unit,
     onSelectAudioTrack: (TrackOption) -> Unit,
     onSelectSubtitleTrack: (TrackOption) -> Unit,
     onPickExternalSubtitle: () -> Unit,
@@ -169,7 +170,6 @@ fun PlayerScreen(
     var dragSeekDeltaSec by remember { mutableIntStateOf(0) }
     var showSeekHud by remember { mutableStateOf(false) }
 
-    // Auto-hide controls after 3.5 seconds while playing
     LaunchedEffect(controlsVisible, uiState.isPlaying, uiState.activeSheet, uiState.isLocked, interactionNonce) {
         if (controlsVisible && uiState.isPlaying && uiState.activeSheet == PlayerSheetType.NONE && !uiState.isLocked) {
             delay(3_500L)
@@ -196,7 +196,7 @@ fun PlayerScreen(
         val totalWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val totalHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        // Video Render Surface with Aspect Ratio + Mirror/Flip
+        // Native Hardware SurfaceView Player (Mirror/Flip runs on GPU via ScaleAndRotateTransformation)
         val videoContainerModifier = when (uiState.aspectRatioMode) {
             AspectRatioMode.RATIO_16_9 -> Modifier
                 .align(Alignment.Center)
@@ -209,12 +209,7 @@ fun PlayerScreen(
             else -> Modifier.fillMaxSize()
         }
 
-        Box(
-            modifier = videoContainerModifier.graphicsLayer {
-                scaleX = if (uiState.isMirrorHorizontal) -1f else 1f
-                scaleY = if (uiState.isFlipVertical) -1f else 1f
-            }
-        ) {
+        Box(modifier = videoContainerModifier) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -241,15 +236,19 @@ fun PlayerScreen(
             )
         }
 
-        // Theme Decorative Layer: Ambient Cinema Edge Aura Glow
-        if (tokens.showAmbientAura && !uiState.isInPipMode) {
-            AmbientCinemaEdgeAura(modifier = Modifier.fillMaxSize())
+        // AKARI Ambient Dual-Color Radial Edge Glow when controls are active
+        if (tokens.showAmbientAura && controlsVisible && !uiState.isLocked && !uiState.isInPipMode) {
+            AkariEdgeGlowOverlay(
+                glowPrimary = tokens.glowColor,
+                glowSecondary = tokens.glowSecondary,
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
-        // Theme Decorative Layer: Neon Cyber Corner HUD Brackets
+        // Emerald Glow / Cyber Corner HUD Brackets
         if (tokens.showCyberBrackets && !uiState.isInPipMode) {
             NeonCyberCornerBrackets(
-                accent = tokens.accentPrimary,
+                accent = tokens.glowColor,
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -257,7 +256,7 @@ fun PlayerScreen(
             )
         }
 
-        // Unified Gesture Surface (Tap, Double-Tap, Long-Press 2x, Drag Brightness/Volume/Seek)
+        // Unified Gesture Layer
         if (!uiState.isInPipMode) {
             Box(
                 modifier = Modifier
@@ -391,7 +390,7 @@ fun PlayerScreen(
             )
         }
 
-        // Double-Tap Accumulating Seek Ripples (Left & Right)
+        // Double-Tap Accumulating Seek Ripples
         DoubleTapRippleBadge(
             visible = leftSeekAccumSec > 0 && !uiState.isInPipMode,
             isForward = false,
@@ -409,33 +408,33 @@ fun PlayerScreen(
                 .padding(end = 42.dp)
         )
 
-        // Vertical Brightness Gesture HUD (Left)
+        // Vertical Brightness Gesture Capsule HUD
         VerticalGestureHud(
             visible = showBrightnessHud && !uiState.isInPipMode,
             icon = Icons.Filled.BrightnessHigh,
             iconTint = Color(0xFFFFB703),
             fillFraction = brightnessHudValue,
             label = "${(brightnessHudValue * 100).toInt()}%",
-            accentColor = tokens.accentPrimary,
+            accentColor = tokens.glowColor,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 24.dp)
         )
 
-        // Vertical Volume (up to 200%) Gesture HUD (Right)
+        // Vertical Volume (0-200%) Gesture Capsule HUD
         VerticalGestureHud(
             visible = showVolumeHud && !uiState.isInPipMode,
             icon = Icons.AutoMirrored.Filled.VolumeUp,
-            iconTint = if (volumeHudPercent > 100) Color(0xFFFF5500) else tokens.accentPrimary,
+            iconTint = if (volumeHudPercent > 100) Color(0xFFFF5500) else tokens.glowColor,
             fillFraction = (volumeHudPercent / 200f).coerceIn(0f, 1f),
             label = "$volumeHudPercent%",
-            accentColor = if (volumeHudPercent > 100) Color(0xFFFF5500) else tokens.accentSecondary,
+            accentColor = if (volumeHudPercent > 100) Color(0xFFFF5500) else tokens.glowSecondary,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 24.dp)
         )
 
-        // Horizontal Swipe Seek Preview Pill
+        // Horizontal Swipe Seek Preview Capsule
         AnimatedVisibility(
             visible = showSeekHud && !uiState.isInPipMode,
             enter = fadeIn() + scaleIn(initialScale = 0.9f),
@@ -445,10 +444,8 @@ fun PlayerScreen(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(tokens.hudContainer)
-                    .border(1.dp, tokens.hudBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .akariGlassCapsule(shape = RoundedCornerShape(20.dp), fillColor = tokens.hudContainer)
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = formatDuration(dragSeekTargetMs),
@@ -459,12 +456,12 @@ fun PlayerScreen(
                 Text(
                     text = "${sign}${dragSeekDeltaSec}s",
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = tokens.monoFont),
-                    color = tokens.accentPrimary
+                    color = tokens.glowColor
                 )
             }
         }
 
-        // Hold 2.0x Speed Floating Indicator
+        // Hold 2.0x Speed Capsule Indicator
         AnimatedVisibility(
             visible = uiState.isHold2xActive && !uiState.isInPipMode,
             enter = fadeIn() + scaleIn(initialScale = 0.9f),
@@ -478,15 +475,13 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(tokens.hudContainer)
-                    .border(1.dp, tokens.accentPrimary, RoundedCornerShape(50))
+                    .akariGlassCapsule(fillColor = tokens.hudContainer)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = null,
-                    tint = tokens.accentPrimary,
+                    tint = tokens.glowColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
@@ -497,7 +492,7 @@ fun PlayerScreen(
             }
         }
 
-        // Transient Status Banner Pill (decoder switch, screenshot saved, resume position, etc.)
+        // Status Banner Capsule Pill
         AnimatedVisibility(
             visible = uiState.statusBanner != null && !uiState.isHold2xActive && !uiState.isInPipMode,
             enter = fadeIn(),
@@ -505,7 +500,7 @@ fun PlayerScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(top = if (controlsVisible && !uiState.isLocked) 128.dp else 22.dp)
+                .padding(top = if (controlsVisible && !uiState.isLocked) 134.dp else 22.dp)
         ) {
             uiState.statusBanner?.let { banner ->
                 Text(
@@ -513,17 +508,15 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = tokens.textPrimary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(tokens.hudContainer)
-                        .border(1.dp, tokens.hudBorder, RoundedCornerShape(50))
+                        .akariGlassCapsule(fillColor = tokens.hudContainer)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
         }
 
-        // Smart Subtitle Shift Box (animates lower smoothly when overlay controls auto-hide)
+        // Smart Subtitle Shift Box
         val subtitleBottomPadding by animateDpAsState(
-            targetValue = if (controlsVisible && !uiState.isLocked && !uiState.isInPipMode) 152.dp else 24.dp,
+            targetValue = if (controlsVisible && !uiState.isLocked && !uiState.isInPipMode) 156.dp else 24.dp,
             animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
             label = "subtitle_shift"
         )
@@ -532,7 +525,7 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 24.dp, vertical = subtitleBottomPadding)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xB8000000))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
@@ -548,10 +541,9 @@ fun PlayerScreen(
             }
         }
 
-        // Buffering Indicator
         if (uiState.isBuffering && !uiState.isInPipMode) {
             CircularProgressIndicator(
-                color = tokens.accentPrimary,
+                color = tokens.glowColor,
                 strokeWidth = 3.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -559,7 +551,6 @@ fun PlayerScreen(
             )
         }
 
-        // Playback Error Banner with Quick SW Decoder Fallback
         if (uiState.errorMessage != null && !uiState.isInPipMode) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -567,9 +558,7 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(tokens.hudContainer)
-                    .border(1.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(18.dp))
+                    .akariGlassCapsule(shape = RoundedCornerShape(22.dp), fillColor = tokens.hudContainer)
                     .padding(20.dp)
             ) {
                 Icon(
@@ -590,7 +579,7 @@ fun PlayerScreen(
             }
         }
 
-        // Full MX-Player Controls Overlay (hidden in PiP or when locked)
+        // Full AKARI Translucent Glass Capsule Controls Overlay
         AnimatedVisibility(
             visible = controlsVisible && !uiState.isLocked && !uiState.isInPipMode,
             enter = fadeIn(tween(200)),
@@ -655,6 +644,7 @@ fun PlayerScreen(
                     onToggleRotation()
                 },
                 onEnterPip = onEnterPip,
+                onOpenPopup = onOpenPopup,
                 onCaptureScreenshot = {
                     registerInteraction()
                     onCaptureScreenshot()
@@ -666,7 +656,7 @@ fun PlayerScreen(
             )
         }
 
-        // Screen Lock Overlay (shows Unlock button when tapped)
+        // Screen Lock Floating Capsule Unlock
         AnimatedVisibility(
             visible = uiState.isLocked && unlockHintVisible && !uiState.isInPipMode,
             enter = fadeIn(),
@@ -690,14 +680,10 @@ fun PlayerScreen(
                     contentDescription = "Unlock screen",
                     modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    text = "  Unlock",
-                    style = MaterialTheme.typography.labelLarge
-                )
+                Text(text = "  Unlock", style = MaterialTheme.typography.labelLarge)
             }
         }
 
-        // Player Modal Bottom Sheets
         if (uiState.activeSheet != PlayerSheetType.NONE && !uiState.isInPipMode) {
             PlayerSheetsHost(
                 uiState = uiState,
@@ -739,14 +725,12 @@ private fun DoubleTapRippleBadge(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .size(108.dp)
-                .clip(CircleShape)
-                .background(Color(0x40FFFFFF))
-                .border(1.dp, tokens.accentPrimary.copy(alpha = 0.6f), CircleShape)
+                .akariGlassCapsule(shape = CircleShape, fillColor = Color(0x550D1222))
         ) {
             Icon(
                 imageVector = if (isForward) Icons.Filled.FastForward else Icons.Filled.FastRewind,
                 contentDescription = null,
-                tint = Color.White,
+                tint = tokens.glowColor,
                 modifier = Modifier.size(32.dp)
             )
             Text(
@@ -779,9 +763,7 @@ private fun VerticalGestureHud(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(tokens.hudContainer)
-                .border(1.dp, tokens.hudBorder, RoundedCornerShape(14.dp))
+                .akariGlassCapsule(shape = RoundedCornerShape(50), fillColor = tokens.hudContainer)
                 .padding(horizontal = 12.dp, vertical = 14.dp)
         ) {
             Icon(
@@ -826,48 +808,54 @@ private fun NeonCyberCornerBrackets(
         val w = size.width
         val h = size.height
 
-        // Top-left
         drawLine(accent, Offset(0f, 0f), Offset(len, 0f), strokeWidth = stroke, cap = StrokeCap.Square)
         drawLine(accent, Offset(0f, 0f), Offset(0f, len), strokeWidth = stroke, cap = StrokeCap.Square)
 
-        // Top-right
         drawLine(accent, Offset(w, 0f), Offset(w - len, 0f), strokeWidth = stroke, cap = StrokeCap.Square)
         drawLine(accent, Offset(w, 0f), Offset(w, len), strokeWidth = stroke, cap = StrokeCap.Square)
 
-        // Bottom-left
         drawLine(accent, Offset(0f, h), Offset(len, h), strokeWidth = stroke, cap = StrokeCap.Square)
         drawLine(accent, Offset(0f, h), Offset(0f, h - len), strokeWidth = stroke, cap = StrokeCap.Square)
 
-        // Bottom-right
         drawLine(accent, Offset(w, h), Offset(w - len, h), strokeWidth = stroke, cap = StrokeCap.Square)
         drawLine(accent, Offset(w, h), Offset(w, h - len), strokeWidth = stroke, cap = StrokeCap.Square)
     }
 }
 
 @Composable
-private fun AmbientCinemaEdgeAura(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "ambient_aura")
+private fun AkariEdgeGlowOverlay(
+    glowPrimary: Color,
+    glowSecondary: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "akari_player_glow")
     val pulse by transition.animateFloat(
-        initialValue = 0.16f,
-        targetValue = 0.34f,
+        initialValue = 0.14f,
+        targetValue = 0.28f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3_600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 3_200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "ambient_pulse"
+        label = "akari_pulse"
     )
     Canvas(modifier = modifier) {
-        val maxDim = maxOf(size.width, size.height)
-        drawRect(
+        drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.Transparent,
-                    Color(0xFFFF5500).copy(alpha = pulse)
-                ),
-                center = Offset(size.width / 2f, size.height / 2f),
-                radius = maxDim * 0.65f
-            )
+                colors = listOf(glowPrimary.copy(alpha = pulse), Color.Transparent),
+                center = Offset(size.width * 0.2f, size.height * 0.92f),
+                radius = size.width * 0.55f
+            ),
+            radius = size.width * 0.55f,
+            center = Offset(size.width * 0.2f, size.height * 0.92f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(glowSecondary.copy(alpha = pulse * 0.9f), Color.Transparent),
+                center = Offset(size.width * 0.82f, size.height * 0.92f),
+                radius = size.width * 0.55f
+            ),
+            radius = size.width * 0.55f,
+            center = Offset(size.width * 0.82f, size.height * 0.92f)
         )
     }
 }

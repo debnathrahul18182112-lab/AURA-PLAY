@@ -39,8 +39,11 @@ class AuraPlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player
-        if (player == null || !player.playWhenReady || !AuraPlayerEngine.isBackgroundPlayActive()) {
+        // Stop audio & remove notification immediately when removed from Recents
+        // unless Background Play is explicitly ON or Floating Popup View is active.
+        if (!AuraPlayerEngine.isBackgroundPlayActive() && !PopupPlayerService.isRunning) {
+            AuraPlayerEngine.stopAndClearForRecents()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
     }
@@ -49,7 +52,7 @@ class AuraPlaybackService : MediaSessionService() {
         AuraPlayerEngine.attachMediaSession(null)
         mediaSession?.release()
         mediaSession = null
-        if (!AuraPlayerEngine.isBackgroundPlayActive()) {
+        if (!AuraPlayerEngine.isBackgroundPlayActive() && !PopupPlayerService.isRunning) {
             AuraPlayerEngine.releaseCompletely()
         }
         super.onDestroy()

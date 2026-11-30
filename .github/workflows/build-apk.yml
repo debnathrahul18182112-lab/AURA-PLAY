@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -28,59 +30,90 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Restore cached signing keystore (fallback if secret not set)
-        id: keystore-cache
+      - name: Restore cached debug keystore (fallback when release secret is unset)
         uses: actions/cache@v4
         with:
           path: debug.keystore
           key: auraplay-signing-keystore-v1
 
-      - name: Ensure consistent signing keystore
-        env:
-          AURAPLAY_KEYSTORE_BASE64: ${{ secrets.AURAPLAY_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$AURAPLAY_KEYSTORE_BASE64" ]; then
-            echo "$AURAPLAY_KEYSTORE_BASE64" | base64 -d > debug.keystore
-            echo "Loaded persistent keystore from AURAPLAY_KEYSTORE_BASE64 secret."
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkey -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey \
-              -keypass android -keyalg RSA -keysize 2048 \
-              -validity 10000 -dname "CN=AuraPlay,O=AuraPlay,C=IN"
-            echo "Generated new keystore (cached for future builds). For permanent signing across cache resets, save base64 of debug.keystore as secret AURAPLAY_KEYSTORE_BASE64."
-          else
-            echo "Reusing consistent keystore so APK updates install directly over previous versions."
-          fi
-
-      - name: Compute auto-incrementing version
+      - name: Resolve version metadata (v1.0.3 / versionCode 3)
         id: version
         run: |
-          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
-          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VERSION_NAME="${TAG_NAME#v}"
+          else
+            VERSION_NAME="1.0.3"
+            TAG_NAME="v1.0.3"
+          fi
+          VERSION_CODE=3
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_name=AuraPlay-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Assemble Debug APK
+      - name: Build signed APK (Release if KEYSTORE_BASE64 is set, else consistent Debug)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleDebug \
-            -PappVersionCode="${{ steps.version.outputs.code }}" \
-            -PappVersionName="${{ steps.version.outputs.name }}" \
-            -PgithubRepo="${{ github.repository }}" \
-            --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.version.outputs.apk_name }}"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            SOURCE_ALIAS="${KEY_ALIAS:-auraplay}"
+            if [ "$SOURCE_ALIAS" != "upload" ]; then
+              keytool -changealias \
+                -keystore my-upload-key.jks \
+                -storepass "$STORE_PASSWORD" \
+                -alias "$SOURCE_ALIAS" \
+                -destalias upload \
+                -keypass "${KEY_PASSWORD:-$STORE_PASSWORD}" || true
+            fi
+            export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
+            export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+            gradle assembleRelease \
+              -PappVersionCode="${{ steps.version.outputs.code }}" \
+              -PappVersionName="${{ steps.version.outputs.name }}" \
+              -PgithubRepo="${{ github.repository }}" \
+              --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk_name }}"
+          else
+            if [ ! -f debug.keystore ]; then
+              keytool -genkey -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey \
+                -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=AuraPlay,O=AuraPlay,C=IN"
+            fi
+            gradle assembleDebug \
+              -PappVersionCode="${{ steps.version.outputs.code }}" \
+              -PappVersionName="${{ steps.version.outputs.name }}" \
+              -PgithubRepo="${{ github.repository }}" \
+              --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.version.outputs.apk_name }}"
+          fi
 
-      - name: Publish Direct APK on GitHub Releases (No ZIP)
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuraPlay-v${{ steps.version.outputs.name }}-apk
+          path: ${{ steps.version.outputs.apk_name }}
+          if-no-files-found: error
+
+      - name: Publish Direct APK to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: AuraPlay ${{ steps.version.outputs.tag }}
           body: |
-            Direct APK build for **AuraPlay ${{ steps.version.outputs.tag }}** (Build `${{ steps.version.outputs.code }}`).
+            ## AuraPlay ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
 
-            - Download `${{ steps.version.outputs.apk_name }}` directly (no ZIP extraction needed).
-            - Signed with a consistent keystore and incremented `versionCode` so you can update directly over your existing AuraPlay installation without uninstalling.
+            - **AKARI Glass UI & 9 Glowy Themes:** Translucent frosted glass capsules, floating capsule dock, 9 glowy themes, and Custom Gallery Backdrop with auto-adaptive glow.
+            - **Floating Popup View:** Draggable & resizable overlay video player with Play/Pause, ±10s, Expand, and Close controls.
+            - **Native 4K/HDR Sharpness & Color Fix:** Hardware `SurfaceView` + `wideColorGamut` + zero-loss pipeline & native-resolution 3x3 Unsharp-Mask GL enhance shader.
+            - **Clean Recents Audio Stop:** Stops audio cleanly when removed from Recents unless Background Play is enabled.
+            - **In-App GitHub Updater:** Direct APK download with live progress and in-place install from Settings without uninstalling.
           files: ${{ steps.version.outputs.apk_name }}
           make_latest: true
         env:

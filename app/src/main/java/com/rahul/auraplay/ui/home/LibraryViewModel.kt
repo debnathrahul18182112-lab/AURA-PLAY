@@ -1,6 +1,7 @@
 package com.rahul.auraplay.ui.home
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
@@ -11,10 +12,13 @@ import com.rahul.auraplay.data.AuraThemeMode
 import com.rahul.auraplay.data.AuraUserPreferences
 import com.rahul.auraplay.data.DecoderMode
 import com.rahul.auraplay.data.MediaStoreVideoScanner
+import com.rahul.auraplay.data.ReleaseUpdateInfo
 import com.rahul.auraplay.data.SortOption
 import com.rahul.auraplay.data.UpdateCheckResult
 import com.rahul.auraplay.data.VideoFolder
 import com.rahul.auraplay.data.VideoItem
+import com.rahul.auraplay.ui.theme.BackdropPaletteExtractor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 data class LibraryUiState(
     val isLoading: Boolean = false,
@@ -163,6 +169,32 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { prefsRepo.setUpdateRepo(repo) }
     }
 
+    fun importCustomBackdrop(sourceUri: Uri) {
+        viewModelScope.launch {
+            val extracted = BackdropPaletteExtractor.importAndExtractColors(appContext, sourceUri)
+            if (extracted != null) {
+                val (filePath, primaryArgb, secondaryArgb) = extracted
+                prefsRepo.setCustomBackdrop(filePath, primaryArgb, secondaryArgb)
+            }
+        }
+    }
+
+    fun clearCustomBackdrop() {
+        viewModelScope.launch {
+            val currentPath = uiState.value.preferences.customBackdropPath
+            prefsRepo.clearCustomBackdrop()
+            if (currentPath.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    runCatching { File(currentPath).delete() }
+                }
+            }
+        }
+    }
+
+    fun setAdaptGlowToPhoto(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAdaptGlowToPhoto(enabled) }
+    }
+
     fun checkForUpdates(repoInput: String) {
         viewModelScope.launch {
             val targetRepo = repoInput.trim()
@@ -174,6 +206,27 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 githubRepo = targetRepo,
                 currentVersionName = BuildConfig.VERSION_NAME
             )
+        }
+    }
+
+    fun downloadUpdateApk(info: ReleaseUpdateInfo) {
+        if (_updateCheckResult.value is UpdateCheckResult.Downloading) return
+        viewModelScope.launch {
+            _updateCheckResult.value = UpdateCheckResult.Downloading(info, 0)
+            val result = AppUpdateChecker.downloadUpdateApk(
+                context = appContext,
+                downloadUrl = info.apkDownloadUrl,
+                onProgress = { pct ->
+                    _updateCheckResult.value = UpdateCheckResult.Downloading(info, pct)
+                }
+            )
+            result.onSuccess { apkFile ->
+                _updateCheckResult.value = UpdateCheckResult.ReadyToInstall(info, apkFile)
+            }.onFailure { err ->
+                _updateCheckResult.value = UpdateCheckResult.Error(
+                    err.localizedMessage ?: "Failed to download update APK."
+                )
+            }
         }
     }
 

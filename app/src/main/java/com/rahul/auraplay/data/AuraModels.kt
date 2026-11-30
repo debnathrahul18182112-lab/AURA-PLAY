@@ -7,30 +7,61 @@ enum class AuraThemeMode(
     val displayName: String,
     val subtitle: String
 ) {
-    GLASSMORPHISM(
-        id = "glassmorphism",
-        displayName = "Glassmorphism",
-        subtitle = "Frosted floating glass & cyan-blue glow"
+    LIQUID_GLASS(
+        id = "liquid_glass",
+        displayName = "Liquid Glass",
+        subtitle = "Frosted glass capsules & cyan-ice specular glow"
     ),
-    OLED_MINIMAL(
-        id = "oled_minimal",
-        displayName = "OLED Minimal",
-        subtitle = "True #000000 black, crisp edges & pure white"
+    AURORA(
+        id = "aurora",
+        displayName = "Aurora",
+        subtitle = "Deep space ultraviolet prism & mint radial halo"
     ),
-    NEON_CYBER(
-        id = "neon_cyber",
-        displayName = "Neon Cyber",
-        subtitle = "Matrix HUD brackets, Orbitron & neon pulse"
+    NEON_GLOW(
+        id = "neon_glow",
+        displayName = "Neon Glow",
+        subtitle = "Hot pink glass capsules & neon violet aura"
     ),
-    AMBIENT_CINEMA(
-        id = "ambient_cinema",
-        displayName = "Ambient Cinema",
-        subtitle = "Warm theater gradient & animated amber aura"
+    NEON_MIDNIGHT(
+        id = "neon_midnight",
+        displayName = "Neon Midnight",
+        subtitle = "Deep midnight navy & electric blue radiance"
+    ),
+    EMERALD_GLOW(
+        id = "emerald_glow",
+        displayName = "Emerald Glow",
+        subtitle = "Dark obsidian glass & cyber jade-mint pulse"
+    ),
+    OBSIDIAN(
+        id = "obsidian",
+        displayName = "Obsidian",
+        subtitle = "Pure #000000 AMOLED black & crisp silver borders"
+    ),
+    SAKURA(
+        id = "sakura",
+        displayName = "Sakura",
+        subtitle = "Soft dark plum & cherry blossom rose glow"
+    ),
+    SUNSET(
+        id = "sunset",
+        displayName = "Sunset",
+        subtitle = "Deep warm charcoal & crimson-amber horizon"
+    ),
+    VIOLET(
+        id = "violet",
+        displayName = "Violet",
+        subtitle = "Rich dark violet & ultraviolet orbital halo"
     );
 
     companion object {
         fun fromId(id: String?): AuraThemeMode {
-            return entries.firstOrNull { it.id == id } ?: GLASSMORPHISM
+            return when (id) {
+                "glassmorphism" -> LIQUID_GLASS
+                "oled_minimal" -> OBSIDIAN
+                "neon_cyber" -> EMERALD_GLOW
+                "ambient_cinema" -> SUNSET
+                else -> entries.firstOrNull { it.id == id } ?: LIQUID_GLASS
+            }
         }
     }
 }
@@ -51,7 +82,7 @@ enum class DecoderMode(
         id = "hw_plus",
         badge = "HW+",
         title = "Hardware+ (HW+)",
-        description = "Hardware decoding with FFmpeg/AV1 fallback for MKV, AC3, DTS"
+        description = "Hardware decoding with HDR tonemapping + FFmpeg fallback for MKV/AC3/DTS"
     ),
     SW(
         id = "sw",
@@ -109,29 +140,33 @@ enum class VideoEnhancePreset(
     val label: String,
     val brightness: Float,
     val contrast: Float,
-    val saturation: Float
+    val saturation: Float,
+    val sharpness: Float
 ) {
-    OFF("Off", 0f, 0f, 0f),
-    VIVID("Vivid", 6f, 0.18f, 32f),
-    CINEMA("Cinema", -4f, 0.14f, -8f),
-    ANIME_SHARP("Anime Sharp", 8f, 0.24f, 44f),
-    NIGHT("Night", -14f, 0.08f, -18f)
+    OFF("Off", 0f, 0f, 0f, 0f),
+    VIVID("Vivid", 0.04f, 0.16f, 0.28f, 0.35f),
+    CINEMA("Cinema", -0.02f, 0.12f, -0.06f, 0.15f),
+    ANIME_SHARP("Anime Sharp", 0.05f, 0.20f, 0.36f, 0.65f),
+    NIGHT("Night", -0.10f, 0.08f, -0.14f, 0.10f)
 }
 
 data class VideoEnhanceConfig(
     val preset: VideoEnhancePreset = VideoEnhancePreset.OFF,
-    // Range: -50f..50f (mapped to Media3 HslAdjustment lightness)
+    // Range: -0.35f..0.35f
     val brightness: Float = 0f,
-    // Range: -0.5f..0.5f (mapped to Media3 Contrast within [-1f, 1f])
+    // Range: -0.45f..0.45f
     val contrast: Float = 0f,
-    // Range: -60f..60f (mapped to Media3 HslAdjustment saturation)
-    val saturation: Float = 0f
+    // Range: -0.60f..0.60f
+    val saturation: Float = 0f,
+    // Range: 0f..1.0f (3x3 unsharp-mask sharpen strength)
+    val sharpness: Float = 0f
 ) {
     val isActive: Boolean
         get() = preset != VideoEnhancePreset.OFF ||
             brightness != 0f ||
             contrast != 0f ||
-            saturation != 0f
+            saturation != 0f ||
+            sharpness > 0.01f
 }
 
 data class VideoItem(

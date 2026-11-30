@@ -15,8 +15,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.Contrast
-import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -47,6 +46,10 @@ object AuraPlayerEngine {
     private var attachedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var currentBoostPercent: Int = 100
     private var currentEnhanceConfig: VideoEnhanceConfig = VideoEnhanceConfig()
+    private var currentMirrorHorizontal: Boolean = false
+    private var currentFlipVertical: Boolean = false
+
+    @Volatile
     private var isBackgroundPlayEnabled: Boolean = false
 
     private val _playerFlow = MutableStateFlow<ExoPlayer?>(null)
@@ -131,7 +134,7 @@ object AuraPlayerEngine {
             newPlayer.shuffleModeEnabled = shuffleEnabled
             newPlayer.setPlaybackSpeed(playbackSpeed)
             newPlayer.volume = volume
-            applyVideoEnhance(currentEnhanceConfig)
+            applyVideoEffectsPipeline()
             newPlayer.playWhenReady = playWhenReady
             newPlayer.prepare()
         }
@@ -140,6 +143,7 @@ object AuraPlayerEngine {
     }
 
     private fun createPlayerInternal(context: Context, mode: DecoderMode): ExoPlayer {
+        // HW+ (EXTENSION_RENDERER_MODE_ON) is default for full hardware HDR/10-bit + FFmpeg fallback
         val extensionMode = when (mode) {
             DecoderMode.HW -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
             DecoderMode.HW_PLUS -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
@@ -334,23 +338,41 @@ object AuraPlayerEngine {
 
     fun applyVideoEnhance(config: VideoEnhanceConfig) {
         currentEnhanceConfig = config
+        applyVideoEffectsPipeline()
+    }
+
+    fun setMirrorFlip(mirrorHorizontal: Boolean, flipVertical: Boolean) {
+        currentMirrorHorizontal = mirrorHorizontal
+        currentFlipVertical = flipVertical
+        applyVideoEffectsPipeline()
+    }
+
+    /**
+     * Zero-loss video effects pipeline:
+     * - When Enhance is Off and Mirror/Flip are Off, passes emptyList() for direct hardware SurfaceView output.
+     * - When Mirror/Flip is active, uses ScaleAndRotateTransformation on SurfaceView.
+     * - When Video Enhance is active, runs our native-resolution 3x3 Unsharp-Mask GL shader.
+     */
+    private fun applyVideoEffectsPipeline() {
         val player = exoPlayer ?: return
         runCatching {
             val effects = mutableListOf<Effect>()
-            if (config.contrast != 0f) {
-                effects.add(Contrast(config.contrast.coerceIn(-0.95f, 0.95f)))
-            }
-            if (config.brightness != 0f || config.saturation != 0f) {
+            if (currentMirrorHorizontal || currentFlipVertical) {
                 effects.add(
-                    HslAdjustment.Builder()
-                        .adjustLightness(config.brightness.coerceIn(-80f, 80f))
-                        .adjustSaturation(config.saturation.coerceIn(-100f, 100f))
+                    ScaleAndRotateTransformation.Builder()
+                        .setScale(
+                            if (currentMirrorHorizontal) -1f else 1f,
+                            if (currentFlipVertical) -1f else 1f
+                        )
                         .build()
                 )
             }
+            if (currentEnhanceConfig.isActive) {
+                effects.add(AuraVideoEnhanceEffect(currentEnhanceConfig))
+            }
             player.setVideoEffects(effects)
         }.onFailure {
-            Log.w(TAG, "Video effects could not be applied on this surface: ${it.message}")
+            Log.w(TAG, "Video effects could not be applied: ${it.message}")
         }
     }
 
@@ -426,6 +448,17 @@ object AuraPlayerEngine {
             }
         }
         player.trackSelectionParameters = builder.build()
+    }
+
+    fun stopAndClearForRecents() {
+        runCatching {
+            exoPlayer?.let { p ->
+                p.pause()
+                p.stop()
+                p.clearMediaItems()
+            }
+        }
+        releaseCompletely()
     }
 
     fun releaseAudioEffects() {

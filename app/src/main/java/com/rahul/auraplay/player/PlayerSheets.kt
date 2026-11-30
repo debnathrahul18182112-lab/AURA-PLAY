@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,7 +56,7 @@ fun PlayerSheetsHost(
     uiState: PlayerUiState,
     onDismiss: () -> Unit,
     onSelectEnhancePreset: (VideoEnhancePreset) -> Unit,
-    onUpdateEnhanceSliders: (Float, Float, Float) -> Unit,
+    onUpdateEnhanceSliders: (Float, Float, Float, Float) -> Unit,
     onSelectAudioTrack: (TrackOption) -> Unit,
     onSelectSubtitleTrack: (TrackOption) -> Unit,
     onPickExternalSubtitle: () -> Unit,
@@ -169,7 +168,7 @@ fun PlayerSheetsHost(
 private fun VideoEnhanceSheetContent(
     uiState: PlayerUiState,
     onSelectPreset: (VideoEnhancePreset) -> Unit,
-    onUpdateSliders: (Float, Float, Float) -> Unit
+    onUpdateSliders: (Float, Float, Float, Float) -> Unit
 ) {
     val tokens = LocalAuraTheme.current
     val cfg = uiState.videoEnhance
@@ -179,7 +178,7 @@ private fun VideoEnhanceSheetContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text("Video Enhance", style = MaterialTheme.typography.titleLarge)
+        Text("Video Enhance (Native GL)", style = MaterialTheme.typography.titleLarge)
         OutlinedButton(onClick = { onSelectPreset(VideoEnhancePreset.OFF) }) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
@@ -203,28 +202,35 @@ private fun VideoEnhanceSheetContent(
     }
 
     SliderControlRow(
+        label = "Unsharp-Mask Sharpness (3×3)",
+        valueText = "${(cfg.sharpness * 100).roundToInt()}%",
+        value = cfg.sharpness,
+        valueRange = 0f..1.0f,
+        onValueChange = { onUpdateSliders(cfg.brightness, cfg.contrast, cfg.saturation, it) }
+    )
+    SliderControlRow(
         label = "Brightness",
-        valueText = "${cfg.brightness.roundToInt()}",
+        valueText = "${(cfg.brightness * 100).roundToInt()}%",
         value = cfg.brightness,
-        valueRange = -50f..50f,
-        onValueChange = { onUpdateSliders(it, cfg.contrast, cfg.saturation) }
+        valueRange = -0.35f..0.35f,
+        onValueChange = { onUpdateSliders(it, cfg.contrast, cfg.saturation, cfg.sharpness) }
     )
     SliderControlRow(
         label = "Contrast",
         valueText = "${(cfg.contrast * 100).roundToInt()}%",
         value = cfg.contrast,
-        valueRange = -0.5f..0.5f,
-        onValueChange = { onUpdateSliders(cfg.brightness, it, cfg.saturation) }
+        valueRange = -0.45f..0.45f,
+        onValueChange = { onUpdateSliders(cfg.brightness, it, cfg.saturation, cfg.sharpness) }
     )
     SliderControlRow(
-        label = "Saturation",
-        valueText = "${cfg.saturation.roundToInt()}",
+        label = "Saturation & Vibrance",
+        valueText = "${(cfg.saturation * 100).roundToInt()}%",
         value = cfg.saturation,
-        valueRange = -60f..60f,
-        onValueChange = { onUpdateSliders(cfg.brightness, cfg.contrast, it) }
+        valueRange = -0.60f..0.60f,
+        onValueChange = { onUpdateSliders(cfg.brightness, cfg.contrast, it, cfg.sharpness) }
     )
     Text(
-        text = "Real-time GPU shader adjustments powered by Media3 Effects.",
+        text = "Zero-loss passthrough when Off; runs at exact native 1080p/4K frame dimensions when active.",
         style = MaterialTheme.typography.bodyMedium,
         color = tokens.textSecondary
     )
@@ -255,29 +261,29 @@ private fun TrackPickerSheetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(
-                        if (track.isSelected) tokens.accentPrimary.copy(alpha = 0.16f)
+                        if (track.isSelected) tokens.glowColor.copy(alpha = 0.18f)
                         else tokens.cardBackground
                     )
                     .border(
                         1.dp,
-                        if (track.isSelected) tokens.accentPrimary else tokens.cardBorder,
-                        RoundedCornerShape(12.dp)
+                        if (track.isSelected) tokens.glowColor else tokens.cardBorder,
+                        RoundedCornerShape(50)
                     )
                     .clickable { onSelect(track) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = track.label,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (track.isSelected) tokens.accentPrimary else tokens.textPrimary
+                    color = if (track.isSelected) tokens.glowColor else tokens.textPrimary
                 )
                 if (track.isSelected) {
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = tokens.accentPrimary,
+                        tint = tokens.glowColor,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -303,7 +309,7 @@ private fun SpeedSheetContent(
         Text(
             text = String.format("%.2fx", currentSpeed),
             style = MaterialTheme.typography.titleMedium.copy(fontFamily = tokens.monoFont),
-            color = tokens.accentPrimary
+            color = tokens.glowColor
         )
     }
 
@@ -340,7 +346,6 @@ private fun AudioBoostEqSheetContent(
     val tokens = LocalAuraTheme.current
     Text("Audio Boost & 5-Band Equalizer", style = MaterialTheme.typography.titleLarge)
 
-    // Audio Boost 0 - 200%
     SliderControlRow(
         label = "Audio Boost (LoudnessEnhancer)",
         valueText = "${uiState.audioBoostPercent}%",
@@ -351,7 +356,6 @@ private fun AudioBoostEqSheetContent(
 
     HorizontalDivider(color = tokens.cardBorder)
 
-    // 5-Band Equalizer
     val eq = uiState.equalizerState
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -447,8 +451,8 @@ private fun ThemePickerSheetContent(
     currentTheme: AuraThemeMode,
     onSelectTheme: (AuraThemeMode) -> Unit
 ) {
-    Text("Switch AuraPlay Theme", style = MaterialTheme.typography.titleLarge)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Text("AKARI Glowy Themes", style = MaterialTheme.typography.titleLarge)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AuraThemeMode.entries.forEach { mode ->
             val preview = auraTokensFor(mode)
             val selected = mode == currentTheme
@@ -457,22 +461,22 @@ private fun ThemePickerSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(preview.appSurfaceElevated)
                     .border(
                         width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) preview.accentPrimary else preview.cardBorder,
-                        shape = RoundedCornerShape(14.dp)
+                        color = if (selected) preview.glowColor else preview.cardBorder,
+                        shape = RoundedCornerShape(50)
                     )
                     .clickable { onSelectTheme(mode) }
-                    .padding(14.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(preview.seekBarStart, preview.seekBarEnd)))
-                        .border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape)
+                        .background(Brush.linearGradient(listOf(preview.glowColor, preview.glowSecondary)))
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -482,15 +486,16 @@ private fun ThemePickerSheetContent(
                     )
                     Text(
                         text = mode.subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = preview.textSecondary
+                        style = MaterialTheme.typography.labelSmall,
+                        color = preview.textSecondary,
+                        maxLines = 1
                     )
                 }
                 if (selected) {
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = preview.accentPrimary
+                        tint = preview.glowColor
                     )
                 }
             }
@@ -513,12 +518,12 @@ private fun DecoderPickerSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) tokens.accentPrimary.copy(alpha = 0.16f) else tokens.cardBackground)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (selected) tokens.glowColor.copy(alpha = 0.16f) else tokens.cardBackground)
                     .border(
                         width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) tokens.accentPrimary else tokens.cardBorder,
-                        shape = RoundedCornerShape(14.dp)
+                        color = if (selected) tokens.glowColor else tokens.cardBorder,
+                        shape = RoundedCornerShape(18.dp)
                     )
                     .clickable { onSelectDecoder(mode) }
                     .padding(14.dp)
@@ -526,14 +531,14 @@ private fun DecoderPickerSheetContent(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(tokens.accentPrimary.copy(alpha = 0.2f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(tokens.glowColor.copy(alpha = 0.2f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = mode.badge,
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = tokens.monoFont),
-                        color = tokens.accentPrimary
+                        color = tokens.glowColor
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -552,7 +557,7 @@ private fun DecoderPickerSheetContent(
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = null,
-                        tint = tokens.accentPrimary
+                        tint = tokens.glowColor
                     )
                 }
             }
@@ -578,7 +583,7 @@ private fun SliderControlRow(
             Text(
                 valueText,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = tokens.accentPrimary
+                color = tokens.glowColor
             )
         }
         Slider(
