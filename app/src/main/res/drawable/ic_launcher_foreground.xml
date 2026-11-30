@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer cinema aura ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="3.5"
+        android:strokeColor="#00F2FE"
+        android:strokeAlpha="0.65"
+        android:pathData="M54,26 A28,28 0 1,0 54,82 A28,28 0 1,0 54,26 Z" />
+    <!-- Bold rounded play prism -->
+    <group android:translateY="3">
+        <path android:pathData="M45,38 C45,35.6 47.6,34.1 49.7,35.3 L72.2,48.3 C74.3,49.5 74.3,52.5 72.2,53.7 L49.7,66.7 C47.6,67.9 45,66.4 45,64 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="44"
+                    android:startY="36"
+                    android:endX="74"
+                    android:endY="72"
+                    android:type="linear">
+                    <item android:color="#00F2FE" android:offset="0.0" />
+                    <item android:color="#4FACFE" android:offset="0.65" />
+                    <item android:color="#A78BFA" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <!-- Crisp inner highlight triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.90"
+        android:pathData="M49.5,45.5 L63.5,54 L49.5,62.5 Z" />
+</vector>

@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuraPlay - Video Player UI Showcase</title>
+    <!-- Google Fonts & FontAwesome for Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Orbitron:wght@500;800&family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* Base Reset */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: #08080c;
+            color: #ffffff;
+            font-family: 'Poppins', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            transition: background 0.5s ease;
+        }
+
+        /* Ambient Outer glow Container */
+        .page-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 950px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        /* --- THEME CONTROLLER BAR --- */
+        .theme-selector-bar {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 12px;
+            border-radius: 16px;
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 10px;
+            box-shadow: 0 4px 30px rgba(0,0,0,0.5);
+            z-index: 100;
+        }
+
+        .theme-btn {
+            background: transparent;
+            border: none;
+            color: #a0a0b0;
+            padding: 10px 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .theme-btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .theme-btn.active {
+            background: #fff;
+            color: #000;
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+
+        /* Theme colors active classes mapped to the player wrapper */
+        .player-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16/9;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+            background: #000;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* --- THEME 1: GLASSMORPHISM --- */
+        .player-wrapper.theme-glass {
+            background: radial-gradient(circle at 50% 50%, #1a1a2e, #0c0c14);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .theme-glass .ui-overlay {
+            backdrop-filter: blur(8px);
+            background: rgba(10, 10, 15, 0.3);
+        }
+        .theme-glass .control-panel {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(20px);
+            border-radius: 24px;
+            margin: 15px;
+            width: calc(100% - 30px);
+        }
+        .theme-glass .glow-bar {
+            background: linear-gradient(90deg, #00f2fe, #4facfe);
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.5);
+        }
+
+        /* --- THEME 2: OLED MINIMAL --- */
+        .player-wrapper.theme-oled {
+            background: #000;
+            border: 1px solid #111;
+            border-radius: 0px;
+        }
+        .theme-oled .ui-overlay {
+            background: transparent;
+        }
+        .theme-oled .control-panel {
+            background: rgba(0, 0, 0, 0.9);
+            border: 1px solid #222;
+            border-radius: 0px;
+            margin: 0;
+            width: 100%;
+        }
+        .theme-oled .glow-bar {
+            background: #ffffff;
+            box-shadow: none;
+        }
+        .theme-oled .control-btn {
+            color: #888;
+        }
+        .theme-oled .control-btn:hover {
+            color: #fff;
+        }
+
+        /* --- THEME 3: NEON CYBER --- */
+        .player-wrapper.theme-cyber {
+            font-family: 'Orbitron', sans-serif;
+            border: 2px solid #00ff66;
+            box-shadow: 0 0 20px rgba(0, 255, 102, 0.2);
+            border-radius: 8px;
+        }
+        .theme-cyber .ui-overlay {
+            background: rgba(0, 0, 0, 0.6);
+        }
+        /* Corner Cyber Brackets */
+        .theme-cyber::before, .theme-cyber::after {
+            content: '';
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #00ff66;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .theme-cyber::before { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+        .theme-cyber::after { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+        
+        .theme-cyber .control-panel {
+            background: rgba(5, 10, 5, 0.85);
+            border-top: 2px solid #00ff66;
+            border-radius: 0;
+            margin: 0;
+            width: 100%;
+        }
+        .theme-cyber .glow-bar {
+            background: linear-gradient(90deg, #00ff66, #ff0055);
+            box-shadow: 0 0 10px #00ff66, 0 0 20px #ff0055;
+        }
+        .theme-cyber .control-btn {
+            color: #00ff66;
+            text-shadow: 0 0 5px rgba(0, 255, 102, 0.5);
+        }
+
+        /* --- THEME 4: AMBIENT CINEMA --- */
+        .player-wrapper.theme-ambient {
+            border: 1px solid rgba(255, 165, 0, 0.3);
+            box-shadow: 0 0 50px rgba(255, 100, 0, 0.4);
+        }
+        .theme-ambient .control-panel {
+            background: linear-gradient(180deg, transparent, rgba(0,0,0,0.9));
+            border-radius: 0;
+            margin: 0;
+            width: 100%;
+        }
+        .theme-ambient .glow-bar {
+            background: #ff5500;
+            box-shadow: 0 0 15px #ff5500;
+        }
+
+        /* Ambient Aura Light Backdrop */
+        .ambient-glow-aura {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 120%;
+            height: 120%;
+            background: radial-gradient(circle, rgba(255, 85, 0, 0.25) 0%, rgba(0,0,0,0) 70%);
+            z-index: -1;
+            filter: blur(60px);
+            opacity: 0;
+            transition: opacity 0.8s ease;
+            pointer-events: none;
+        }
+        .theme-ambient ~ .ambient-glow-aura {
+            opacity: 1;
+        }
+
+        /* --- SIMULATED VIDEO CANVAS --- */
+        #video-canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        /* UI Overlays Layer */
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            pointer-events: none; /* Let clicks pass to gesture handlers */
+            transition: opacity 0.4s ease;
+            opacity: 1;
+        }
+
+        .player-wrapper.controls-hidden .ui-overlay {
+            opacity: 0;
+        }
+
+        /* Prevent interactions with overlay containers, except active buttons */
+        .ui-overlay * {
+            pointer-events: auto;
+        }
+
+        /* --- HEADER --- */
+        .overlay-header {
+            padding: 20px;
+            background: linear-gradient(180deg, rgba(0,0,0,0.8) 0%, transparent 100%);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .video-title {
+            font-weight: 600;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .badge-live {
+            background: red;
+            font-size: 0.7rem;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 4px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        /* --- DOUBLE TAP SEEK ZONES --- */
+        .gesture-detector {
+            position: absolute;
+            top: 60px;
+            bottom: 80px;
+            width: 50%;
+            z-index: 1;
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .detector-left { left: 0; }
+        .detector-right { right: 0; }
+
+        .ripple-anim {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 50%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 120px;
+            height: 120px;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: all 0.4s cubic-bezier(0.1, 0.8, 0.3, 1);
+        }
+
+        .ripple-anim.active {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .ripple-anim i {
+            font-size: 1.8rem;
+            margin-bottom: 5px;
+            animation: bounce-arrow 0.5s infinite alternate;
+        }
+
+        /* --- GESTURE HUDS --- */
+        .gesture-hud-container {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 12px;
+            border-radius: 12px;
+            z-index: 50;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .gesture-hud-container.active {
+            opacity: 1;
+        }
+
+        .hud-left { left: 30px; }
+        .hud-right { right: 30px; }
+
+        .hud-bar {
+            width: 5px;
+            height: 80px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+            position: relative;
+        }
+
+        .hud-fill {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            background: #4facfe;
+            border-radius: 10px;
+            transition: height 0.1s linear;
+        }
+
+        /* --- CONTROLS PANEL --- */
+        .control-panel {
+            padding: 15px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 10;
+        }
+
+        /* SEEK BAR */
+        .seekbar-container {
+            position: relative;
+            width: 100%;
+            height: 16px;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .seekbar-bg {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+            position: relative;
+            transition: height 0.15s ease;
+        }
+
+        .seekbar-container:hover .seekbar-bg {
+            height: 6px;
+        }
+
+        .seekbar-progress {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 0%;
+            border-radius: 2px;
+        }
+
+        .seekbar-handle {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            background: #fff;
+            border-radius: 50%;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+
+        .seekbar-container:hover .seekbar-handle {
+            opacity: 1;
+        }
+
+        /* Preview Card */
+        .preview-card {
+            position: absolute;
+            bottom: 25px;
+            transform: translateX(-50%);
+            background: #0d0d13;
+            border: 1px solid rgba(255,255,255,0.15);
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            pointer-events: none;
+            display: none;
+            z-index: 100;
+        }
+
+        /* CONTROL BUTTONS ROWS */
+        .controls-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .controls-group {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .control-btn {
+            background: transparent;
+            border: none;
+            color: #fff;
+            font-size: 1.15rem;
+            cursor: pointer;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .control-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .control-btn.play-pause-btn {
+            background: #fff;
+            color: #000;
+            font-size: 1.1rem;
+            box-shadow: 0 4px 10px rgba(255,255,255,0.25);
+        }
+
+        .time-display {
+            font-size: 0.85rem;
+            color: #c0c0d0;
+            font-family: monospace;
+        }
+
+        /* POPUP MENU STYLING */
+        .menu-popup {
+            position: absolute;
+            bottom: 80px;
+            right: 20px;
+            background: rgba(10,10,15,0.95);
+            border: 1px solid rgba(255,255,255,0.15);
+            backdrop-filter: blur(15px);
+            border-radius: 12px;
+            padding: 8px 0;
+            width: 150px;
+            display: none;
+            flex-direction: column;
+            z-index: 120;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .menu-item {
+            padding: 10px 16px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .menu-item:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        .menu-item.active {
+            color: #00f2fe;
+            font-weight: 600;
+        }
+
+        /* --- SUBTITLES --- */
+        .subtitles-box {
+            position: absolute;
+            bottom: 95px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: 400;
+            pointer-events: none;
+            display: none;
+            text-align: center;
+            z-index: 20;
+            transition: bottom 0.3s ease;
+        }
+
+        .player-wrapper.controls-hidden .subtitles-box {
+            bottom: 25px;
+        }
+
+        /* --- QUICK GESTURE SLIDERS FOR DESKTOP OR MOBILE --- */
+        .slider-testing-area {
+            width: 100%;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 16px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .testing-title {
+            font-size: 0.85rem;
+            color: #808090;
+            text-transform: uppercase;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-align: center;
+        }
+
+        .tester-inputs {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .tester-group {
+            flex: 1;
+            min-width: 150px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.85rem;
+        }
+
+        .tester-group input {
+            flex: 1;
+            accent-color: #4facfe;
+        }
+    </style>
+</head>
+<body>
+
+<div class="page-wrapper">
+    <!-- Theme Selector Top bar -->
+    <div class="theme-selector-bar">
+        <button class="theme-btn active" onclick="switchTheme('theme-glass', this)">
+            <i class="fa-solid fa-glass-water"></i> Glassmorphism
+        </button>
+        <button class="theme-btn" onclick="switchTheme('theme-oled', this)">
+            <i class="fa-solid fa-circle-notch"></i> OLED Minimal
+        </button>
+        <button class="theme-btn" onclick="switchTheme('theme-cyber', this)">
+            <i class="fa-solid fa-microchip"></i> Neon Cyber
+        </button>
+        <button class="theme-btn" onclick="switchTheme('theme-ambient', this)">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Ambient Cinema
+        </button>
+    </div>
+
+    <!-- Main player border wrapper -->
+    <div class="player-wrapper theme-glass" id="player-container">
+        <!-- Live simulated animated canvas -->
+        <canvas id="video-canvas"></canvas>
+
+        <!-- UI Overlay -->
+        <div class="ui-overlay">
+            <!-- Header -->
+            <div class="overlay-header">
+                <div class="video-title">
+                    <span class="badge-live">LIVE</span> 
+                    AuraPlay HD Cinematic Simulator
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="control-btn" style="font-size: 0.95rem;" onclick="toggleScreenLock(this)">
+                        <i class="fa-solid fa-lock-open" id="lock-icon"></i>
+                    </button>
+                    <button class="control-btn" style="font-size: 0.95rem;">
+                        <i class="fa-solid fa-share-nodes"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Click Detector For Gesture/Ripple and Hide/Reveal Control logic -->
+            <div class="gesture-detector detector-left" id="seek-left">
+                <div class="ripple-anim" id="ripple-l">
+                    <i class="fa-solid fa-backward"></i>
+                    <span id="label-l">-10s</span>
+                </div>
+            </div>
+            <div class="gesture-detector detector-right" id="seek-right">
+                <div class="ripple-anim" id="ripple-r">
+                    <i class="fa-solid fa-forward"></i>
+                    <span id="label-r">+10s</span>
+                </div>
+            </div>
+
+            <!-- Floating Gesture HUD Indicators (on drag/gesture simulate) -->
+            <div class="gesture-hud-container hud-left" id="brightness-hud">
+                <i class="fa-solid fa-sun" style="color: #ffaa00;"></i>
+                <div class="hud-bar"><div class="hud-fill" id="brightness-fill" style="height: 50%;"></div></div>
+            </div>
+
+            <div class="gesture-hud-container hud-right" id="volume-hud">
+                <i class="fa-solid fa-volume-high" style="color: #00f2fe;"></i>
+                <div class="hud-bar"><div class="hud-fill" id="volume-fill" style="height: 50%;"></div></div>
+            </div>
+
+            <!-- Captions/Subtitles Sub-pane -->
+            <div class="subtitles-box" id="caption-box">
+                Rendering live dynamic environment stream...
+            </div>
+
+            <!-- Bottom Controls -->
+            <div class="control-panel">
+                <!-- Glowing Seek bar / Timestamps -->
+                <div class="seekbar-container" id="seekbar-wrapper">
+                    <div class="preview-card" id="seek-preview">00:00</div>
+                    <div class="seekbar-bg">
+                        <div class="seekbar-progress glow-bar" id="seek-progress"></div>
+                        <div class="seekbar-handle" id="seek-handle"></div>
+                    </div>
+                </div>
+
+                <div class="controls-row">
+                    <!-- Control buttons (Play, Next, Live indicators) -->
+                    <div class="controls-group">
+                        <button class="control-btn play-pause-btn" onclick="togglePlay()">
+                            <i class="fa-solid fa-play" id="play-icon"></i>
+                        </button>
+                        <button class="control-btn" onclick="resetSimVideo()">
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>
+                        <span class="time-display" id="video-time">00:00 / 01:40</span>
+                    </div>
+
+                    <!-- Custom overlay interactive utilities -->
+                    <div class="controls-group">
+                        <button class="control-btn" id="subtitles-toggle" onclick="toggleSubtitles()">
+                            <i class="fa-solid fa-closed-captioning"></i>
+                        </button>
+                        <button class="control-btn" onclick="toggleMenu('playback-menu')">
+                            <i class="fa-solid fa-sliders"></i>
+                        </button>
+                        <button class="control-btn" onclick="toggleFullscreen()">
+                            <i class="fa-solid fa-expand" id="fullscreen-icon"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hidden Popups (e.g., Speed settings, Quality) -->
+        <div class="menu-popup" id="playback-menu">
+            <div class="menu-item active" onclick="setPlaySpeed(1.0, this)">1.0x (Normal)</div>
+            <div class="menu-item" onclick="setPlaySpeed(1.5, this)">1.5x (Fast)</div>
+            <div class="menu-item" onclick="setPlaySpeed(2.0, this)">2.0x (Insane)</div>
+            <div class="menu-item" onclick="setPlaySpeed(0.5, this)">0.5x (Slow)</div>
+        </div>
+    </div>
+
+    <!-- Background Ambient Halo (Active in ambient cinema theme only) -->
+    <div class="ambient-glow-aura" id="ambient-aura"></div>
+
+    <!-- Tester Sliders -->
+    <div class="slider-testing-area">
+        <div class="testing-title">Visual Control Customization (Try adjusting & testing out double clicks/taps)</div>
+        <div class="tester-inputs">
+            <div class="tester-group">
+                <span>⚡ Brightness HUD Test</span>
+                <input type="range" id="brightness-slider" min="10" max="100" value="80" oninput="adjustBrightness(this.value)">
+            </div>
+            <div class="tester-group">
+                <span>🔊 Volume HUD Test</span>
+                <input type="range" id="volume-slider" min="0" max="100" value="70" oninput="adjustVolume(this.value)">
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* --- PRESET STATE & VARIABLES --- */
+    const canvas = document.getElementById('video-canvas');
+    const ctx = canvas.getContext('2d');
+    const playerContainer = document.getElementById('player-container');
+    const playIcon = document.getElementById('play-icon');
+    const timerDisplay = document.getElementById('video-time');
+    const progressFill = document.getElementById('seek-progress');
+    const handle = document.getElementById('seek-handle');
+    const seekWrapper = document.getElementById('seekbar-wrapper');
+    const previewCard = document.getElementById('seek-preview');
+    const captionBox = document.getElementById('caption-box');
+    const aura = document.getElementById('ambient-aura');
+
+    let isPlaying = false;
+    let videoDuration = 100; // Fake duration in seconds (01:40)
+    let currentTime = 0;
+    let playbackSpeed = 1.0;
+    let brightness = 80;
+    let volume = 70;
+    let showSubtitles = false;
+    let isLocked = false;
+    let controlsTimer = null;
+
+    // Fast Forward double tap vars
+    let tapAccumulatorL = 0;
+    let tapAccumulatorR = 0;
+    let seekTimeoutL, seekTimeoutR;
+
+    // Subtitle texts
+    const subtitleLines = [
+        "Welcome to AuraPlay Premium Cinematic HUD.",
+        "Experiencing futuristic visual shaders...",
+        "Interactive double-tap features is active! Left/Right Double tap to Seek.",
+        "Adjusting screen contrast, immersive gradients loaded.",
+        "Theme presets change instantly in Realtime.",
+        "Thank you for watching. Hope you build your Dream Player!"
+    ];
+
+    /* --- CANVAS FAKE VIDEO GENERATOR (REALTIME SCENES) --- */
+    canvas.width = 640;
+    canvas.height = 360;
+    let hue = 0;
+
+    function renderMockVideo() {
+        if (isPlaying) {
+            currentTime += (1 / 60) * playbackSpeed;
+            if (currentTime >= videoDuration) currentTime = 0;
+            updatePlayProgress();
+            hue = (hue + 0.25 * playbackSpeed) % 360;
+        }
+
+        // Apply Player Mock Filter / Brightness
+        ctx.filter = `brightness(${brightness}%)`;
+        ctx.fillStyle = '#0a0a14';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Grid Animation Matrix
+        ctx.strokeStyle = `hsla(${hue}, 80%, 40%, 0.15)`;
+        ctx.lineWidth = 1;
+        for (let i = 0; i < canvas.width; i += 30) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i + Math.sin(currentTime) * 20, canvas.height);
+            ctx.stroke();
+        }
+        for (let j = 0; j < canvas.height; j += 25) {
+            ctx.beginPath();
+            ctx.moveTo(0, j);
+            ctx.lineTo(canvas.width, j + Math.cos(currentTime) * 10);
+            ctx.stroke();
+        }
+
+        // Cyber Sphere Animation Particle
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const radius = 65 + Math.sin(currentTime * 2) * 15;
+
+        // Draw glowing particle rings
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `hsla(${hue + 45}, 90%, 50%, 0.85)`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, radius * 0.7, 0, Math.PI * 2);
+        ctx.strokeStyle = `hsla(${hue + 180}, 90%, 60%, 0.4)`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 15]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Interactive HUD elements Overlay Inside Movie
+        ctx.fillStyle = '#fff';
+        ctx.font = '8px monospace';
+        ctx.fillText(`AURA.CORE.v1.08: ACTIVE`, 20, 30);
+        ctx.fillText(`FPS: 60 // SPEED: ${playbackSpeed.toFixed(1)}x`, 20, 42);
+        ctx.fillText(`CONTRAST: ${brightness}%`, 20, 54);
+
+        // Update Dynamic Aura Colour (for Ambient Theme)
+        if (aura) {
+            aura.style.background = `radial-gradient(circle, hsla(${hue}, 80%, 45%, 0.25) 0%, rgba(0,0,0,0) 70%)`;
+        }
+
+        // Subtitles track text scheduler
+        if (showSubtitles) {
+            const currentSubIdx = Math.floor((currentTime / videoDuration) * subtitleLines.length) % subtitleLines.length;
+            captionBox.textContent = subtitleLines[currentSubIdx];
+        }
+
+        requestAnimationFrame(renderMockVideo);
+    }
+    requestAnimationFrame(renderMockVideo);
+
+    /* --- BASIC PLAY/PAUSE --- */
+    function togglePlay() {
+        if (isLocked) return;
+        isPlaying = !isPlaying;
+        playIcon.className = isPlaying ? "fa-solid fa-pause" : "fa-solid fa-play";
+    }
+
+    function resetSimVideo() {
+        if (isLocked) return;
+        currentTime = 0;
+        updatePlayProgress();
+    }
+
+    function formatTime(secs) {
+        let m = Math.floor(secs / 60);
+        let s = Math.floor(secs % 60);
+        return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function updatePlayProgress() {
+        const percent = (currentTime / videoDuration) * 100;
+        progressFill.style.width = percent + "%";
+        handle.style.left = percent + "%";
+        timerDisplay.textContent = `${formatTime(currentTime)} / ${formatTime(videoDuration)}`;
+    }
+
+    /* --- THEME SWITCHING --- */
+    function switchTheme(newTheme, btn) {
+        document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        playerContainer.className = "player-wrapper " + newTheme;
+        if (newTheme === 'theme-oled') {
+            document.body.style.background = "#000000";
+        } else if (newTheme === 'theme-cyber') {
+            document.body.style.background = "#020905";
+        } else {
+            document.body.style.background = "#08080c";
+        }
+    }
+
+    /* --- DOUBLE TAP SEEK SIMULATORS --- */
+    document.getElementById('seek-left').addEventListener('dblclick', function(e) {
+        if (isLocked) return;
+        tapAccumulatorL += 10;
+        document.getElementById('label-l').innerText = `-${tapAccumulatorL}s`;
+        
+        const r = document.getElementById('ripple-l');
+        r.classList.add('active');
+
+        currentTime = Math.max(0, currentTime - 10);
+        updatePlayProgress();
+
+        clearTimeout(seekTimeoutL);
+        seekTimeoutL = setTimeout(() => {
+            r.classList.remove('active');
+            tapAccumulatorL = 0;
+        }, 800);
+    });
+
+    document.getElementById('seek-right').addEventListener('dblclick', function(e) {
+        if (isLocked) return;
+        tapAccumulatorR += 10;
+        document.getElementById('label-r').innerText = `+${tapAccumulatorR}s`;
+
+        const r = document.getElementById('ripple-r');
+        r.classList.add('active');
+
+        currentTime = Math.min(videoDuration, currentTime + 10);
+        updatePlayProgress();
+
+        clearTimeout(seekTimeoutR);
+        seekTimeoutR = setTimeout(() => {
+            r.classList.remove('active');
+            tapAccumulatorR = 0;
+        }, 800);
+    });
+
+    /* --- SCRUB / SEEK BEHAVIOR --- */
+    seekWrapper.addEventListener('mousemove', function(e) {
+        const rect = seekWrapper.getBoundingClientRect();
+        const posPercent = (e.clientX - rect.left) / rect.width;
+        const simTime = posPercent * videoDuration;
+        previewCard.style.left = (e.clientX - rect.left) + "px";
+        previewCard.style.display = "block";
+        previewCard.textContent = formatTime(simTime);
+    });
+
+    seekWrapper.addEventListener('mouseleave', function() {
+        previewCard.style.display = "none";
+    });
+
+    seekWrapper.addEventListener('click', function(e) {
+        if (isLocked) return;
+        const rect = seekWrapper.getBoundingClientRect();
+        const posPercent = (e.clientX - rect.left) / rect.width;
+        currentTime = Math.max(0, Math.min(videoDuration, posPercent * videoDuration));
+        updatePlayProgress();
+    });
+
+    /* --- INTERACTIVE HUD AND UTILITIES --- */
+    function adjustBrightness(val) {
+        brightness = val;
+        document.getElementById('brightness-fill').style.height = val + "%";
+        triggerFlashHUD('brightness-hud');
+    }
+
+    function adjustVolume(val) {
+        volume = val;
+        document.getElementById('volume-fill').style.height = val + "%";
+        triggerFlashHUD('volume-hud');
+    }
+
+    let hudTimers = {};
+    function triggerFlashHUD(id) {
+        const hud = document.getElementById(id);
+        hud.classList.add('active');
+        clearTimeout(hudTimers[id]);
+        hudTimers[id] = setTimeout(() => hud.classList.remove('active'), 1500);
+    }
+
+    function toggleSubtitles() {
+        showSubtitles = !showSubtitles;
+        captionBox.style.display = showSubtitles ? "block" : "none";
+        document.getElementById('subtitles-toggle').style.color = showSubtitles ? "#00f2fe" : "#fff";
+    }
+
+    function toggleMenu(id) {
+        const menu = document.getElementById(id);
+        menu.style.display = (menu.style.display === "flex") ? "none" : "flex";
+    }
+
+    function setPlaySpeed(speed, el) {
+        playbackSpeed = speed;
+        document.querySelectorAll('#playback-menu .menu-item').forEach(i => i.classList.remove('active'));
+        el.classList.add('active');
+        document.getElementById('playback-menu').style.display = "none";
+    }
+
+    function toggleScreenLock(btn) {
+        isLocked = !isLocked;
+        const icon = document.getElementById('lock-icon');
+        icon.className = isLocked ? "fa-solid fa-lock" : "fa-solid fa-lock-open";
+        btn.style.color = isLocked ? "red" : "#fff";
+    }
+
+    function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            playerContainer.requestFullscreen().catch(err => {});
+            document.getElementById('fullscreen-icon').className = "fa-solid fa-compress";
+        } else {
+            document.exitFullscreen();
+            document.getElementById('fullscreen-icon').className = "fa-solid fa-expand";
+        }
+    }
+
+    // Dynamic UI Fade Handler
+    playerContainer.addEventListener('mousemove', function() {
+        playerContainer.classList.remove('controls-hidden');
+        clearTimeout(controlsTimer);
+        controlsTimer = setTimeout(() => {
+            if (isPlaying && !isLocked) {
+                playerContainer.classList.add('controls-hidden');
+            }
+        }, 3000);
+    });
+</script>
+
+</body>
+</html>

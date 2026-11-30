@@ -1,0 +1,6 @@
+{
+  "name": "AuraPlay",
+  "description": "Native Android video player with 4 switchable themes (Glassmorphism, OLED Minimal, Neon Cyber, Ambient Cinema), FFmpeg codec support, gesture HUDs, and MX-style playback controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
