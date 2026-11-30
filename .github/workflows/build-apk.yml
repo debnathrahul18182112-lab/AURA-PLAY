@@ -30,68 +30,65 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Restore cached debug keystore (fallback when release secret is unset)
-        uses: actions/cache@v4
-        with:
-          path: debug.keystore
-          key: auraplay-signing-keystore-v1
-
-      - name: Resolve version metadata (v1.0.3 / versionCode 3)
+      - name: Resolve version metadata (v1.2.0 / versionCode 4)
         id: version
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
             VERSION_NAME="${TAG_NAME#v}"
           else
-            VERSION_NAME="1.0.3"
-            TAG_NAME="v1.0.3"
+            VERSION_NAME="1.2.0"
+            TAG_NAME="v1.2.0"
           fi
-          VERSION_CODE=3
+          VERSION_CODE=4
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_name=AuraPlay-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Build signed APK (Release if KEYSTORE_BASE64 is set, else consistent Debug)
+      - name: Verify release signing secrets & decode keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
-            SOURCE_ALIAS="${KEY_ALIAS:-auraplay}"
-            if [ "$SOURCE_ALIAS" != "upload" ]; then
-              keytool -changealias \
-                -keystore my-upload-key.jks \
-                -storepass "$STORE_PASSWORD" \
-                -alias "$SOURCE_ALIAS" \
-                -destalias upload \
-                -keypass "${KEY_PASSWORD:-$STORE_PASSWORD}" || true
-            fi
-            export KEYSTORE_PATH="${{ github.workspace }}/my-upload-key.jks"
-            export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
-            gradle assembleRelease \
-              -PappVersionCode="${{ steps.version.outputs.code }}" \
-              -PappVersionName="${{ steps.version.outputs.name }}" \
-              -PgithubRepo="${{ github.repository }}" \
-              --stacktrace
-            cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk_name }}"
-          else
-            if [ ! -f debug.keystore ]; then
-              keytool -genkey -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey \
-                -keypass android -keyalg RSA -keysize 2048 \
-                -validity 10000 -dname "CN=AuraPlay,O=AuraPlay,C=IN"
-            fi
-            gradle assembleDebug \
-              -PappVersionCode="${{ steps.version.outputs.code }}" \
-              -PappVersionName="${{ steps.version.outputs.name }}" \
-              -PgithubRepo="${{ github.repository }}" \
-              --stacktrace
-            cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.version.outputs.apk_name }}"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Missing required GitHub secret KEYSTORE_BASE64. Run the 'Generate Release Keystore' workflow first and add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in Repository Settings -> Secrets and variables -> Actions so APKs are never signed with a random debug key."
+            exit 1
           fi
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing one or more required signing secrets: KEYSTORE_PASSWORD, KEY_ALIAS, or KEY_PASSWORD."
+            exit 1
+          fi
+
+          mkdir -p app
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > app/release.jks
+
+          # Keep the exact same private key & signing certificate while matching Gradle's protected release alias
+          if [ "$KEY_ALIAS" != "upload" ]; then
+            keytool -changealias \
+              -keystore app/release.jks \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" \
+              -destalias upload \
+              -keypass "$KEY_PASSWORD"
+          fi
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/app/release.jks
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle assembleRelease \
+            -PappVersionCode="${{ steps.version.outputs.code }}" \
+            -PappVersionName="${{ steps.version.outputs.name }}" \
+            -PgithubRepo="${{ github.repository }}" \
+            --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk_name }}"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -101,7 +98,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish Direct APK to GitHub Releases
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -109,11 +106,11 @@ jobs:
           body: |
             ## AuraPlay ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
 
-            - **AKARI Glass UI & 9 Glowy Themes:** Translucent frosted glass capsules, floating capsule dock, 9 glowy themes, and Custom Gallery Backdrop with auto-adaptive glow.
-            - **Floating Popup View:** Draggable & resizable overlay video player with Play/Pause, ±10s, Expand, and Close controls.
-            - **Native 4K/HDR Sharpness & Color Fix:** Hardware `SurfaceView` + `wideColorGamut` + zero-loss pipeline & native-resolution 3x3 Unsharp-Mask GL enhance shader.
-            - **Clean Recents Audio Stop:** Stops audio cleanly when removed from Recents unless Background Play is enabled.
-            - **In-App GitHub Updater:** Direct APK download with live progress and in-place install from Settings without uninstalling.
+            - **Persistent Release Signing:** Consistently signed release APK for seamless in-place updates without uninstalling.
+            - **Wide Color Gamut & Hardware Sharpness:** `SurfaceView` + `wideColorGamut` on AMOLED screens + zero-loss native-resolution GL enhance pipeline.
+            - **AKARI Glass UI & 9 Glowy Themes:** Floating capsule dock, 9 glowy themes, and Custom Gallery Backdrop with auto-adaptive glow.
+            - **Floating Popup View:** Draggable & resizable overlay video player with compact controls.
+            - **Clean Recents Audio Stop & In-App Updater:** Stops audio cleanly on Recents swipe (unless Background Play is ON) and downloads/installs GitHub Releases APKs directly from Settings.
           files: ${{ steps.version.outputs.apk_name }}
           make_latest: true
         env:

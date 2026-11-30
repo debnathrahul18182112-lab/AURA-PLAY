@@ -13,9 +13,9 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    val resolvedVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 3
+    val resolvedVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 4
     val resolvedVersionName = (project.findProperty("appVersionName") as String?)
-      ?.takeIf { it.isNotBlank() } ?: "1.0.3"
+      ?.takeIf { it.isNotBlank() } ?: "1.2.0"
     val resolvedGithubRepo = (project.findProperty("githubRepo") as String?)
       ?.trim()
       ?.filter { it.isLetterOrDigit() || it in setOf('/', '-', '_', '.') }
