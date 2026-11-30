@@ -3,21 +3,24 @@ package com.rahul.auraplay.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.rahul.auraplay.AuraPlayApp
+import com.rahul.auraplay.data.AppUpdateChecker
 import com.rahul.auraplay.data.AuraPreferencesRepository
 import com.rahul.auraplay.data.AuraThemeMode
 import com.rahul.auraplay.data.AuraUserPreferences
 import com.rahul.auraplay.data.DecoderMode
 import com.rahul.auraplay.data.MediaStoreVideoScanner
 import com.rahul.auraplay.data.SortOption
+import com.rahul.auraplay.data.UpdateCheckResult
 import com.rahul.auraplay.data.VideoFolder
 import com.rahul.auraplay.data.VideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LibraryUiState(
@@ -60,6 +63,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val searchQuery = MutableStateFlow("")
     private val sortOption = MutableStateFlow(SortOption.DATE_ADDED)
     private val selectedFolderId = MutableStateFlow<String?>(null)
+
+    private val _updateCheckResult = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+    val updateCheckResult: StateFlow<UpdateCheckResult> = _updateCheckResult.asStateFlow()
 
     private val libraryDataFlow = combine(
         rawVideos,
@@ -151,6 +157,24 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setBackgroundPlayDefault(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setBackgroundPlayDefault(enabled) }
+    }
+
+    fun setUpdateRepo(repo: String) {
+        viewModelScope.launch { prefsRepo.setUpdateRepo(repo) }
+    }
+
+    fun checkForUpdates(repoInput: String) {
+        viewModelScope.launch {
+            val targetRepo = repoInput.trim()
+            if (targetRepo.isNotBlank()) {
+                prefsRepo.setUpdateRepo(targetRepo)
+            }
+            _updateCheckResult.value = UpdateCheckResult.Checking
+            _updateCheckResult.value = AppUpdateChecker.checkLatestRelease(
+                githubRepo = targetRepo,
+                currentVersionName = BuildConfig.VERSION_NAME
+            )
+        }
     }
 
     fun clearWatchHistory() {

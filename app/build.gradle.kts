@@ -13,11 +13,20 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val resolvedVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+    val resolvedVersionName = (project.findProperty("appVersionName") as String?)
+      ?.takeIf { it.isNotBlank() } ?: "1.0.0"
+    val resolvedGithubRepo = (project.findProperty("githubRepo") as String?)
+      ?.trim()
+      ?.filter { it.isLetterOrDigit() || it in setOf('/', '-', '_', '.') }
+      .orEmpty()
+
     applicationId = "com.rahul.auraplay"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
+    buildConfigField("String", "GITHUB_REPO", "\"$resolvedGithubRepo\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

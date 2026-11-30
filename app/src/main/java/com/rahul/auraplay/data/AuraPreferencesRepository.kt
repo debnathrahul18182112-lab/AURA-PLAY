@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -23,7 +24,8 @@ data class AuraUserPreferences(
     val themeMode: AuraThemeMode = AuraThemeMode.GLASSMORPHISM,
     val defaultDecoder: DecoderMode = DecoderMode.HW_PLUS,
     val seekStepSeconds: Int = 10,
-    val backgroundPlayDefault: Boolean = false
+    val backgroundPlayDefault: Boolean = false,
+    val updateRepo: String = BuildConfig.GITHUB_REPO
 )
 
 class AuraPreferencesRepository(private val context: Context) {
@@ -33,6 +35,7 @@ class AuraPreferencesRepository(private val context: Context) {
         val DEFAULT_DECODER = stringPreferencesKey("default_decoder")
         val SEEK_STEP_SECONDS = intPreferencesKey("seek_step_seconds")
         val BACKGROUND_PLAY_DEFAULT = booleanPreferencesKey("background_play_default")
+        val UPDATE_REPO = stringPreferencesKey("update_repo")
         const val RESUME_PREFIX = "resume_pos_"
     }
 
@@ -46,11 +49,13 @@ class AuraPreferencesRepository(private val context: Context) {
         }
 
     val userPreferences: Flow<AuraUserPreferences> = safePrefsFlow.map { prefs ->
+        val savedRepo = prefs[Keys.UPDATE_REPO]?.trim().orEmpty()
         AuraUserPreferences(
             themeMode = AuraThemeMode.fromId(prefs[Keys.THEME_MODE]),
             defaultDecoder = DecoderMode.fromId(prefs[Keys.DEFAULT_DECODER]),
             seekStepSeconds = (prefs[Keys.SEEK_STEP_SECONDS] ?: 10).coerceIn(5, 30),
-            backgroundPlayDefault = prefs[Keys.BACKGROUND_PLAY_DEFAULT] ?: false
+            backgroundPlayDefault = prefs[Keys.BACKGROUND_PLAY_DEFAULT] ?: false,
+            updateRepo = savedRepo.ifBlank { BuildConfig.GITHUB_REPO }
         )
     }
 
@@ -87,6 +92,12 @@ class AuraPreferencesRepository(private val context: Context) {
     suspend fun setBackgroundPlayDefault(enabled: Boolean) {
         context.auraDataStore.edit { prefs ->
             prefs[Keys.BACKGROUND_PLAY_DEFAULT] = enabled
+        }
+    }
+
+    suspend fun setUpdateRepo(repo: String) {
+        context.auraDataStore.edit { prefs ->
+            prefs[Keys.UPDATE_REPO] = repo.trim()
         }
     }
 

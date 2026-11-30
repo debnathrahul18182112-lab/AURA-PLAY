@@ -84,6 +84,7 @@ private fun AuraMainShell(
     onLaunchPlaylist: (List<android.net.Uri>, List<String>, Int) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
     val tokens = LocalAuraTheme.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -186,10 +187,12 @@ private fun AuraMainShell(
             composable(ROUTE_SETTINGS) {
                 SettingsScreen(
                     preferences = uiState.preferences,
+                    updateCheckResult = updateCheckResult,
                     onSelectTheme = viewModel::setThemeMode,
                     onSelectDecoder = viewModel::setDefaultDecoder,
                     onSelectSeekStep = viewModel::setSeekStepSeconds,
                     onToggleBackgroundPlay = viewModel::setBackgroundPlayDefault,
+                    onCheckForUpdates = viewModel::checkForUpdates,
                     onClearHistory = viewModel::clearWatchHistory
                 )
             }

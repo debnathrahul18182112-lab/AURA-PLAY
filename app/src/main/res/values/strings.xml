@@ -21,6 +21,10 @@
     <string name="settings_background_play_desc">Keep audio playing with notification controls when leaving the player</string>
     <string name="settings_clear_history">Clear Resume Positions</string>
     <string name="settings_clear_history_desc">Reset saved playback progress for all videos</string>
+    <string name="settings_updates_section">App Updates</string>
+    <string name="settings_check_updates">Check for Updates</string>
+    <string name="settings_download_apk">Download Latest APK</string>
+    <string name="settings_update_repo_hint">GitHub repo (owner/repo)</string>
     <string name="cd_back">Navigate back</string>
     <string name="cd_search">Search library</string>
     <string name="cd_sort">Sort videos</string>
