@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -19,33 +21,42 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
+          # AGP 9.1.1 in gradle/libs.versions.toml requires Gradle 9.x
           gradle-version: 9.3.1
 
       - name: Extract versionName & versionCode from app/build.gradle.kts
         id: version
         run: |
-          VERSION_NAME=$(grep -oE 'defaultVersionName\s*=\s*"[^"]+"|versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VERSION_NAME="${TAG_NAME#v}"
+          else
+            VERSION_NAME=$(grep -oE 'defaultVersionName\s*=\s*"[^"]+"|versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+            VERSION_NAME="${VERSION_NAME:-1.2.0}"
+            TAG_NAME="v${VERSION_NAME}"
+          fi
           VERSION_CODE=$(grep -oE 'defaultVersionCode\s*=\s*[0-9]+|versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | sed -E 's/.*= *([0-9]+).*/\1/')
-          VERSION_NAME="${VERSION_NAME:-1.2.0}"
           VERSION_CODE="${VERSION_CODE:-4}"
-          TAG_NAME="v${VERSION_NAME}"
+
           echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "apk_name=AuraPlay-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_versioned=dist/AuraPlay-v${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk_latest=dist/AuraPlay-latest.apk" >> "$GITHUB_OUTPUT"
           echo "Detected AuraPlay ${TAG_NAME} (versionCode ${VERSION_CODE})"
 
-      - name: Ensure permanent release keystore
+      - name: Ensure persistent release keystore
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -54,7 +65,14 @@ jobs:
           ALIAS_NAME="${KEY_ALIAS:-auraplay}"
           KEY_PASS="${KEY_PASSWORD:-auraplay123}"
 
-          if [ ! -f app/release.jks ]; then
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Decoding release keystore from KEYSTORE_BASE64 secret..."
+            mkdir -p app
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > /tmp/auraplay-release-signing.jks
+          elif [ -f app/release.jks ]; then
+            echo "Reusing existing persistent release keystore at app/release.jks"
+            cp app/release.jks /tmp/auraplay-release-signing.jks
+          else
             echo "Generating permanent release keystore at app/release.jks..."
             mkdir -p app
             keytool -genkeypair -v \
@@ -67,18 +85,18 @@ jobs:
               -keypass "$KEY_PASS" \
               -dname "CN=AuraPlay, OU=Mobile, O=Rahul, L=Kolkata, ST=WB, C=IN"
 
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add -f app/release.jks
-            git commit -m "chore: save permanent release keystore [skip ci]"
-            git push origin HEAD:main
-          else
-            echo "Reusing existing permanent release keystore at app/release.jks"
+            if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git add -f app/release.jks
+              git commit -m "chore: save permanent release keystore [skip ci]" || true
+              git push origin HEAD:main || echo "::warning::Could not push newly generated app/release.jks back to main."
+            fi
+            cp app/release.jks /tmp/auraplay-release-signing.jks
           fi
 
-          # Prepare a temporary working copy with alias 'upload' so Gradle's protected
+          # Normalize alias on temporary signing copy to 'upload' so Gradle's protected
           # signingConfigs.release signs with the exact same RSA key & certificate fingerprint
-          cp app/release.jks /tmp/auraplay-release-signing.jks
           if ! keytool -list -keystore /tmp/auraplay-release-signing.jks -storepass "$STORE_PASS" -alias upload >/dev/null 2>&1; then
             keytool -changealias \
               -keystore /tmp/auraplay-release-signing.jks \
@@ -88,7 +106,7 @@ jobs:
               -keypass "$KEY_PASS"
           fi
 
-      - name: Build signed release APK
+      - name: Build signed release APK & prepare dist outputs
         env:
           KEYSTORE_PATH: /tmp/auraplay-release-signing.jks
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'auraplay123' }}
@@ -99,32 +117,119 @@ jobs:
           gradle assembleRelease \
             -PappVersionCode="${{ steps.version.outputs.code }}" \
             -PappVersionName="${{ steps.version.outputs.name }}" \
-            -PgithubRepo="${{ github.repository }}" \
+            -PgithubRepo="debnathrahul18182112-lab/AURA-PLAY-RELEASE" \
             --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk_name }}"
-          rm -f /tmp/auraplay-release-signing.jks
 
-      - name: Upload APK Artifact
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk_versioned }}"
+          cp app/build/outputs/apk/release/app-release.apk "${{ steps.version.outputs.apk_latest }}"
+          rm -f /tmp/auraplay-release-signing.jks
+          ls -lh dist/
+
+      - name: Upload both signed APKs as workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AuraPlay-v${{ steps.version.outputs.name }}-apk
-          path: ${{ steps.version.outputs.apk_name }}
+          name: AuraPlay-v${{ steps.version.outputs.name }}-apks
+          path: |
+            dist/AuraPlay-v${{ steps.version.outputs.name }}.apk
+            dist/AuraPlay-latest.apk
           if-no-files-found: error
 
-      - name: Publish Direct APK to GitHub Releases
+      - name: Check public release repository token
+        id: release_auth
+        env:
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+        run: |
+          if [ -n "$RELEASE_REPO_TOKEN" ]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::RELEASE_REPO_TOKEN secret is not set. Add a GitHub Personal Access Token with Contents (Read & Write) permission for debnathrahul18182112-lab/AURA-PLAY-RELEASE under Repository Settings -> Secrets and variables -> Actions to auto-publish directly to the public release repo. Falling back to publishing on the current repository."
+          fi
+
+      - name: Publish Direct APKs to Public Release Repo (AURA-PLAY-RELEASE)
+        if: steps.release_auth.outputs.has_token == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          repository: debnathrahul18182112-lab/AURA-PLAY-RELEASE
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
           tag_name: ${{ steps.version.outputs.tag }}
           name: AuraPlay ${{ steps.version.outputs.tag }}
+          make_latest: true
           body: |
             ## AuraPlay ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
 
-            - **Permanent Release Signing:** Signed with AuraPlay's permanent release keystore so future updates install in-place without uninstalling.
+            - **Permanent Direct APK Link (RahulHub):** https://github.com/debnathrahul18182112-lab/AURA-PLAY-RELEASE/releases/latest/download/AuraPlay-latest.apk
+            - **Persistent Release Signing:** Signed with AuraPlay's permanent release keystore for seamless in-place updates without uninstalling.
             - **Wide Color Gamut & Hardware Sharpness:** Hardware `SurfaceView` + `wideColorGamut` + zero-loss native-resolution GL enhance pipeline.
             - **AKARI Glass UI & 9 Glowy Themes:** Translucent glass capsules, floating capsule dock, 9 glowy themes, and Custom Gallery Backdrop with auto-adaptive glow.
             - **Floating Popup View:** Draggable & resizable overlay video player with compact controls.
             - **Clean Recents Audio Stop & In-App Updater:** Stops audio cleanly on Recents swipe (unless Background Play is ON) and downloads/installs updates directly from Settings.
-          files: ${{ steps.version.outputs.apk_name }}
-          make_latest: true
+          files: |
+            dist/AuraPlay-v${{ steps.version.outputs.name }}.apk
+            dist/AuraPlay-latest.apk
+
+      - name: Update remote.json manifest in AURA-PLAY-RELEASE (if present)
+        if: steps.release_auth.outputs.has_token == 'true'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_REPO_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          DIRECT_APK_URL: https://github.com/debnathrahul18182112-lab/AURA-PLAY-RELEASE/releases/latest/download/AuraPlay-latest.apk
+        run: |
+          set +x
+          rm -rf /tmp/aura-release-repo
+          if git clone --depth 1 "https://x-access-token:${RELEASE_REPO_TOKEN}@github.com/debnathrahul18182112-lab/AURA-PLAY-RELEASE.git" /tmp/aura-release-repo >/dev/null 2>&1; then
+            if [ -f /tmp/aura-release-repo/remote.json ]; then
+              python3 - <<'PY'
+          import json, os
+
+          path = "/tmp/aura-release-repo/remote.json"
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+
+          data["versionName"] = os.environ["VERSION_NAME"]
+          data["versionCode"] = int(os.environ["VERSION_CODE"])
+          apk_url = os.environ["DIRECT_APK_URL"]
+          for key in ("apkUrl", "downloadUrl", "url"):
+              if key in data:
+                  data[key] = apk_url
+          if not any(k in data for k in ("apkUrl", "downloadUrl", "url")):
+              data["apkUrl"] = apk_url
+
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          PY
+              cd /tmp/aura-release-repo
+              if ! git diff --quiet remote.json; then
+                git config user.name "github-actions[bot]"
+                git config user.email "github-actions[bot]@users.noreply.github.com"
+                git add remote.json
+                git commit -m "chore: update remote.json for AuraPlay v${VERSION_NAME}"
+                git push >/dev/null 2>&1 || echo "::warning::Could not push updated remote.json to AURA-PLAY-RELEASE."
+              fi
+            else
+              echo "No remote.json found in AURA-PLAY-RELEASE; skipping manifest commit."
+            fi
+          else
+            echo "::warning::Could not clone AURA-PLAY-RELEASE to check remote.json; release APK publishing above is unaffected."
+          fi
+          rm -rf /tmp/aura-release-repo
+
+      - name: Fallback Publish Direct APKs to Current Repo (when RELEASE_REPO_TOKEN is unset)
+        if: steps.release_auth.outputs.has_token != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: AuraPlay ${{ steps.version.outputs.tag }}
+          make_latest: true
+          body: |
+            ## AuraPlay ${{ steps.version.outputs.tag }} (Build ${{ steps.version.outputs.code }})
+
+            - **Signed APKs:** Includes both `AuraPlay-v${{ steps.version.outputs.name }}.apk` and `AuraPlay-latest.apk`.
+            - **Note:** Add `RELEASE_REPO_TOKEN` in repository secrets to automatically publish releases directly to `debnathrahul18182112-lab/AURA-PLAY-RELEASE`.
+          files: |
+            dist/AuraPlay-v${{ steps.version.outputs.name }}.apk
+            dist/AuraPlay-latest.apk

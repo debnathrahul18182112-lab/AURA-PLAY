@@ -22,7 +22,7 @@ android {
       ?.trim()
       ?.filter { it.isLetterOrDigit() || it in setOf('/', '-', '_', '.') }
       ?.takeIf { it.isNotBlank() }
-      ?: "rahul/AuraPlay"
+      ?: "debnathrahul18182112-lab/AURA-PLAY-RELEASE"
 
     applicationId = "com.rahul.auraplay"
     minSdk = 26

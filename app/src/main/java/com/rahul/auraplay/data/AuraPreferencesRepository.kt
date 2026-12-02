@@ -63,7 +63,11 @@ class AuraPreferencesRepository(private val context: Context) {
             defaultDecoder = DecoderMode.fromId(prefs[Keys.DEFAULT_DECODER]),
             seekStepSeconds = (prefs[Keys.SEEK_STEP_SECONDS] ?: 10).coerceIn(5, 30),
             backgroundPlayDefault = prefs[Keys.BACKGROUND_PLAY_DEFAULT] ?: false,
-            updateRepo = savedRepo.ifBlank { BuildConfig.GITHUB_REPO },
+            updateRepo = if (savedRepo.isBlank() || savedRepo == "rahul/AuraPlay") {
+                BuildConfig.GITHUB_REPO
+            } else {
+                savedRepo
+            },
             customBackdropPath = prefs[Keys.CUSTOM_BACKDROP_PATH].orEmpty(),
             adaptGlowToPhoto = prefs[Keys.ADAPT_GLOW_TO_PHOTO] ?: true,
             adaptedGlowPrimaryArgb = prefs[Keys.ADAPTED_GLOW_PRIMARY] ?: 0,

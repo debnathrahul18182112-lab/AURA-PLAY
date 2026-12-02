@@ -49,7 +49,7 @@ object AppUpdateChecker {
         val cleanRepo = githubRepo.trim().removePrefix("https://github.com/").removeSuffix("/")
         if (!REPO_PATTERN.matches(cleanRepo)) {
             return@withContext UpdateCheckResult.Error(
-                "Enter your GitHub repository in owner/repo format (e.g. rahul/AuraPlay)."
+                "Enter your GitHub repository in owner/repo format (e.g. debnathrahul18182112-lab/AURA-PLAY-RELEASE)."
             )
         }
 
@@ -83,8 +83,10 @@ object AppUpdateChecker {
             val releasePageUrl = json.optString("html_url", "").trim()
             val releaseNotes = json.optString("body", "").trim()
 
-            var apkUrl = ""
-            var apkName = "AuraPlay-$tagName.apk"
+            var versionedApkUrl = ""
+            var versionedApkName = ""
+            var fallbackApkUrl = ""
+            var fallbackApkName = ""
             val assets = json.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
@@ -92,12 +94,24 @@ object AppUpdateChecker {
                     val name = asset.optString("name", "")
                     val downloadUrl = asset.optString("browser_download_url", "")
                     if (name.endsWith(".apk", ignoreCase = true) && isTrustedGithubHttpsUrl(downloadUrl)) {
-                        apkUrl = downloadUrl
-                        apkName = name
-                        break
+                        val isLatestAlias = name.equals("AuraPlay-latest.apk", ignoreCase = true) ||
+                            name.endsWith("-latest.apk", ignoreCase = true)
+                        if (!isLatestAlias) {
+                            // Prefer the explicitly versioned APK (e.g. AuraPlay-v1.2.0.apk)
+                            if (versionedApkUrl.isBlank() || name.contains(latestVersion, ignoreCase = true)) {
+                                versionedApkUrl = downloadUrl
+                                versionedApkName = name
+                            }
+                        } else if (fallbackApkUrl.isBlank()) {
+                            fallbackApkUrl = downloadUrl
+                            fallbackApkName = name
+                        }
                     }
                 }
             }
+
+            val apkUrl = versionedApkUrl.ifBlank { fallbackApkUrl }
+            val apkName = versionedApkName.ifBlank { fallbackApkName }.ifBlank { "AuraPlay-$tagName.apk" }
 
             val safeReleasePage = if (isTrustedGithubHttpsUrl(releasePageUrl)) {
                 releasePageUrl

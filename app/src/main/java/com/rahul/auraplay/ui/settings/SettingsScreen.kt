@@ -170,7 +170,7 @@ fun SettingsScreen(
                 value = repoText,
                 onValueChange = { repoText = it },
                 label = { Text(stringResource(R.string.settings_update_repo_hint)) },
-                placeholder = { Text("rahul/AuraPlay") },
+                placeholder = { Text("debnathrahul18182112-lab/AURA-PLAY-RELEASE") },
                 singleLine = true,
                 shape = RoundedCornerShape(50),
                 colors = OutlinedTextFieldDefaults.colors(
